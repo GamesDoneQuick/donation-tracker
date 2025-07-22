@@ -59,6 +59,7 @@ DonationDomainChoices = (
     ('CHIPIN', 'ChipIn'),
     ('PAYPAL', 'PayPal'),
     ('DRAFT', 'Draft'),
+    ('TWITCH', 'Twitch'),
 )
 
 LanguageChoices = (
@@ -381,7 +382,7 @@ class Donation(models.Model):
         else:
             bids = []
 
-        bidtotal = reduce(lambda a, b: a + b, (b.amount for b in bids), Decimal(0))
+        bidtotal = sum((b.amount for b in bids), Decimal(0))
         if self.amount and bidtotal > self.amount:
             errors['amount'].append(
                 'Bid total is greater than donation amount: %s > %s'
@@ -414,6 +415,8 @@ class Donation(models.Model):
         if self.domain == 'LOCAL':  # local donations are always complete, duh
             self.cleared_at = self.timereceived
             self.transactionstate = 'COMPLETED'
+        if self.domain == 'TWITCH':
+            self.transactionstate = 'COMPLETED'
         elif self.domain == 'DRAFT':  # draft donations are always pending
             self.cleared_at = None
             self.transactionstate = 'PENDING'
@@ -430,7 +433,7 @@ class Donation(models.Model):
         # TODO: language detection again?
         self.commentlanguage = 'un'
 
-        # either it's a new local donation, or we're switching from draft to local
+        # either it's a new local/twitch donation, or we're switching from draft to local
 
         local_to_draft = (
             self.domain == 'LOCAL'
@@ -444,7 +447,7 @@ class Donation(models.Model):
                 tz=datetime.timezone.utc
             )
 
-        post = local_to_draft or (self.id is None and self.domain == 'LOCAL')
+        post = local_to_draft or (self.id is None and self.domain in ['LOCAL', 'TWITCH'])
 
         super(Donation, self).save(*args, **kwargs)
 
@@ -530,6 +533,13 @@ class Donor(models.Model):
             ('OPTIN', 'Opt In'),
         ),
         default='CURR',
+    )
+    twitch_id = models.IntegerField(
+        unique=True,
+        null=True,
+        blank=True,
+        verbose_name='Twitch User ID',
+        help_text='The unique, stable numeric ID returned by the Twitch API',
     )
 
     class Meta:
