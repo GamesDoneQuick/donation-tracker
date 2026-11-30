@@ -13,7 +13,6 @@ import os
 import random
 import re
 import secrets
-import sys
 import urllib.parse
 from typing import Iterable, Optional, Sized
 
@@ -117,14 +116,15 @@ def median(queryset, column, *, count=None):
         return queryset.order_by(column).values(column)[count // 2][column]
 
 
-def flatten(iterable):
+def flatten(iterable, skip=None):
     """
     taking a collection of possibly nested iterables, returns a generator that
     yields them as one flat stream, order is only guaranteed if the underlying
     iterables guarantee order, strings are not counted as iterables and are returned
     as is
     """
-    if isinstance(iterable, str) or not isinstance(iterable, collections.abc.Iterable):
+    skip = tuple(skip or []) + (str,)
+    if isinstance(iterable, skip) or not isinstance(iterable, collections.abc.Iterable):
         yield iterable
     else:
         yield from itertools.chain(*(flatten(el) for el in iterable))
@@ -167,13 +167,7 @@ def parse_time(time: None | str | int | datetime.datetime) -> datetime.datetime:
         if re.match(r'^\d+$', time):
             return parse_time(int(time))
         else:
-            # TODO: remove this when 3.11 is oldest supported version
-            if sys.version_info < (3, 11):
-                import dateutil.parser
-
-                return dateutil.parser.parse(time)
-            else:
-                return datetime.datetime.fromisoformat(time)
+            return datetime.datetime.fromisoformat(time)
     elif isinstance(time, int):
         return datetime.datetime.fromtimestamp(time, tz=datetime.timezone.utc)
     else:

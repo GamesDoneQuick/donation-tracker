@@ -2,8 +2,8 @@
 
 ## Requirements
 
-- Python 3.10 to 3.14
-- Django 5.2, or 6.0.1+ (6.0 has a migration bug)
+- Python 3.11 to 3.15 (depending on Django version)
+- Django 5.2, 6.0.1+ (6.0 has a migration bug), or 6.1
 
 Unless otherwise specified, only the latest patch version of each branch is officially supported.
 
