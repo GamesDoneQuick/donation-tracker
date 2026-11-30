@@ -481,8 +481,6 @@ class APITestCase(TransactionTestCase, AssertionHelpers, AssertionModelHelpers):
         mismatched_codes = defaultdict(list)
         if not isinstance(data, (list, dict, ErrorDetail)):
             raise TypeError(f'Expected list, dict, or ErrorDetail, got {type(data)}')
-        if isinstance(data, ErrorDetail):
-            data = [data]
         if isinstance(data, list):
             # FIXME: this comes up if, for example, one entry in an M2M is valid
             #  but the others are not, but there isn't a test case that exercises this
@@ -494,13 +492,15 @@ class APITestCase(TransactionTestCase, AssertionHelpers, AssertionModelHelpers):
                     mismatch = self._check_nested_codes(d, codes) or mismatch
                 return mismatch
             else:
-                data = list(util.flatten(data))
+                data = list(util.flatten(data, [ErrorDetail]))
                 if any(not isinstance(d, ErrorDetail) for d in data):
                     raise TypeError('Expected a list of ErrorDetail')
         if isinstance(codes, (list, str)):
             if isinstance(codes, str):
                 codes = [codes]
-            if isinstance(data, dict):
+            if isinstance(data, ErrorDetail):
+                data = [data]
+            elif isinstance(data, dict):
                 data = list(util.flatten_dict(data))
             elif not isinstance(data, list):
                 raise TypeError(f'Expected list or dict, got {type(data)}')
@@ -510,16 +510,56 @@ class APITestCase(TransactionTestCase, AssertionHelpers, AssertionModelHelpers):
                     mismatched_codes['__any__'].append(code)
         elif isinstance(codes, dict):
             if isinstance(data, list):
+                if len(data) == 0:
+                    mismatched_codes.update(self._check_nested_codes({}, codes))
                 for d in data:
                     mismatched_codes.update(self._check_nested_codes(d, codes))
-                else:
-                    mismatched_codes.update(self._check_nested_codes({}, codes))
             elif isinstance(data, dict):
                 for field, code in codes.items():
-                    nested = self._check_nested_codes(data.get(field, []), code)
+                    sub = data.get(field, {})
+                    nested = {}
+                    if isinstance(sub, (list, ErrorDetail)):
+                        nested = self._check_nested_codes(sub, code)
+                    elif isinstance(sub, dict):
+                        # DRF 3.18 changed the format on this
+                        if (key := next(iter(sub), None)) is not None and isinstance(
+                            key, int
+                        ):
+                            for item in sub.values():
+                                nested = self._check_nested_codes(item, code)
+                                if nested:
+                                    nested.pop('__any__', [])
+                                    mismatched_codes[field].append(code)
+                        elif isinstance(code, str):
+                            nested = self._check_nested_codes(sub, code)
+                        else:
+                            if isinstance(code, str):
+                                nested = self._check_nested_codes(
+                                    sub.get(code, {}), code
+                                )
+                            else:
+                                for f, c in code.items():
+                                    nested = self._check_nested_codes(sub.get(f, {}), c)
+                                    if nested:
+                                        nested.pop('__any__', [])
+                                        mismatched_codes[field].append(code)
+                    else:
+                        raise TypeError(f'Expected list or dict, got {type(sub)}')
                     if nested:
                         nested.pop('__any__', [])
                         mismatched_codes[field].append(code)
+            elif isinstance(data, ErrorDetail):
+                if len(codes) != 1:
+                    raise ValueError(
+                        f'expected exactly one error code, got {len(codes)}'
+                    )
+                field, code = next(iter(codes.items()))
+                if code != data.code:
+                    mismatched_codes[field].append(code)
+            else:
+                raise TypeError(
+                    f'Expected list, dict, or ErrorDetail, got {type(data)}'
+                )
         else:
             raise TypeError(f'Expected list, str, or dict, got {type(codes)}')
         return mismatched_codes
@@ -1196,7 +1236,13 @@ class APITestCase(TransactionTestCase, AssertionHelpers, AssertionModelHelpers):
             self.stream = stream
 
         def process_response(self, response):
-            assert msgpack.unpackb(msgpack.packb(response.data)) == response.data
+            assert (
+                msgpack.unpackb(
+                    msgpack.packb(response.data),
+                    strict_map_key=False,
+                )
+                == response.data
+            )
             if self.stream:
                 obj = {
                     'request': {'url': self.url, 'method': self.method},
