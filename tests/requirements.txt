@@ -15,7 +15,7 @@ babel==2.19.0
 # only for testing
 daphne==4.2.3
 msgpack==1.2.4
-responses~=0.26.2
+responses~=0.26.3
 selenium==4.54.0
 tblib==3.2.2
 tqdm==4.70.1
