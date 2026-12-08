@@ -46,6 +46,7 @@ class DonationAdmin(EventArchivedMixin, CustomModelAdmin):
     )
     list_filter = (
         'event',
+        'domain',
         'transactionstate',
         'readstate',
         'commentstate',
@@ -173,35 +174,37 @@ class DonationAdmin(EventArchivedMixin, CustomModelAdmin):
 
     def get_form(self, request, obj=None, **kwargs):
         form = super().get_form(request, obj, **kwargs)
+
+        perm = request.user.has_perm('tracker.delete_all_donations')
+
+        if not perm and (domain_field := form.base_fields.get('domain', None)):
+            domain_field.choices = [
+                c for c in domain_field.choices if c[0] in {'LOCAL', 'DRAFT'}
+            ]
+
         if obj:
-            if 'commentstate' in form.base_fields:
+            if comment_field := form.base_fields.get('commentstate', None):
                 if obj.comment:
-                    form.base_fields['commentstate'].choices = [
-                        c
-                        for c in form.base_fields['commentstate'].choices
-                        if c[0] != 'ABSENT'
+                    comment_field.choices = [
+                        c for c in comment_field.choices if c[0] != 'ABSENT'
                     ]
-            if 'readstate' in form.base_fields:
+            if readstate_field := form.base_fields.get('readstate', None):
                 if obj.event.screening_mode == 'host_only':
-                    form.base_fields['readstate'].choices = [
+                    readstate_field.choices = [
                         c
-                        for c in form.base_fields['readstate'].choices
+                        for c in readstate_field.choices
                         if c[0] not in ('PENDING', 'FLAGGED')
                     ]
                 elif obj.event.screening_mode == 'one_pass':
-                    form.base_fields['readstate'].choices = [
-                        c
-                        for c in form.base_fields['readstate'].choices
-                        if c[0] != 'FLAGGED'
+                    readstate_field.choices = [
+                        c for c in readstate_field.choices if c[0] != 'FLAGGED'
                     ]
                 if (
                     not obj.user_can_send_to_reader(request.user)
                     and obj.readstate != 'READY'
                 ):
-                    form.base_fields['readstate'].choices = [
-                        c
-                        for c in form.base_fields['readstate'].choices
-                        if c[0] != 'READY'
+                    readstate_field.choices = [
+                        c for c in readstate_field.choices if c[0] != 'READY'
                     ]
         return form
 
@@ -209,9 +212,10 @@ class DonationAdmin(EventArchivedMixin, CustomModelAdmin):
         perm = request.user.has_perm('tracker.delete_all_donations')
         readonly_fields = tuple(super().get_readonly_fields(request, obj))
         if not perm:
-            readonly_fields += ('domain', 'fee', 'transactionstate', 'testdonation')
-            if obj and obj.domain != 'LOCAL':
+            readonly_fields += ('fee', 'transactionstate', 'testdonation')
+            if obj and obj.domain not in ['LOCAL', 'DRAFT']:
                 readonly_fields += (
+                    'domain',
                     'donor',
                     'event',
                     'timereceived',
@@ -241,7 +245,9 @@ class DonationAdmin(EventArchivedMixin, CustomModelAdmin):
 
     def get_queryset(self, request):
         params = {}
-        if request.user.has_perm('tracker.view_pending_donation'):
+        if not request.user.has_perm('tracker.view_pending_donation'):
+            params['feed'] = 'draft'
+        else:
             params['feed'] = 'all'
         return search_filters.run_model_query('donation', params, user=request.user)
 

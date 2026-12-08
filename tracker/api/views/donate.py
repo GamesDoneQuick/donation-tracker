@@ -1,4 +1,3 @@
-import contextlib
 import logging
 import secrets
 import time
@@ -224,20 +223,19 @@ class NewDonationSerializer(EnsureSerializableMixin, Serializer):
                     )
                 )
             for bid in attrs['bids']:
-                with contextlib.suppress(TypeError, ValueError):
-                    if 'id' in bid:
-                        bid = Bid.objects.filter(id=bid['id']).first()
-                    elif 'parent' in bid:
-                        bid = Bid.objects.filter(id=bid['parent']).first()
-                    else:
-                        continue
-                    if bid.event != event:
-                        errors['bids'].append(
-                            ErrorDetail(
-                                'Specified bid does not belong to this event.',
-                                code='invalid',
-                            )
+                if 'id' in bid:
+                    bid = Bid.objects.filter(id=bid['id']).first()
+                elif 'parent' in bid:
+                    bid = Bid.objects.filter(id=bid['parent']).first()
+                else:
+                    continue
+                if bid.event != event:
+                    errors['bids'].append(
+                        ErrorDetail(
+                            'Specified bid does not belong to this event.',
+                            code='invalid',
                         )
+                    )
             for a, b in pairwise(
                 sorted(
                     attrs['bids'],
@@ -263,37 +261,54 @@ class NewDonationSerializer(EnsureSerializableMixin, Serializer):
 
         domain = attrs.get('domain', 'LOCAL')
 
-        if domain == 'LOCAL':
-            if 'donor_id' in attrs:
-                if not Donor.objects.filter(id=attrs['donor_id']).exists():
-                    errors['donor_id'].append(
-                        ErrorDetail('Specified donor does not exist.', code='invalid')
-                    )
-            elif 'donor_email' in attrs:
-                if not Donor.objects.filter(
-                    email__iexact=attrs['donor_email']
-                ).exists():
-                    errors['donor_email'].append(
+        if domain == 'PAYPAL':
+            for field in ['donor_id', 'donor_email']:
+                if field in attrs:
+                    errors[field].append(
                         ErrorDetail(
-                            'Specified donor email could not be found.', code='invalid'
+                            'PayPal donations cannot have a donor specified at creation time.',
+                            code='invalid',
+                        )
+                    )
+        else:
+            from django.contrib.auth.models import AnonymousUser
+
+            user = self.context['request'].user or AnonymousUser()
+            if not user.has_perm('tracker.add_donation'):
+                raise PermissionDenied
+            if domain in ['LOCAL', 'DRAFT']:
+                # validate donor info if provided, -must- be present if domain is LOCAL
+                if 'donor_id' in attrs:
+                    if not Donor.objects.filter(id=attrs['donor_id']).exists():
+                        errors['donor_id'].append(
+                            ErrorDetail(
+                                'Specified donor does not exist.', code='invalid'
+                            )
+                        )
+                elif 'donor_email' in attrs:
+                    if not Donor.objects.filter(
+                        email__iexact=attrs['donor_email']
+                    ).exists():
+                        errors['donor_email'].append(
+                            ErrorDetail(
+                                'Specified donor email could not be found.',
+                                code='invalid',
+                            )
+                        )
+                elif domain == 'LOCAL':
+                    errors['domain'].append(
+                        ErrorDetail(
+                            'Local donations require either `donor_id` or `donor_email` field.',
+                            code='invalid',
                         )
                     )
             else:
                 errors['domain'].append(
                     ErrorDetail(
-                        'Local donations require either `donor_id` or `donor_email` field.',
+                        'This endpoint does not support creation of Donations with that domain.',
                         code='invalid',
                     )
                 )
-        elif domain == 'PAYPAL':
-            pass
-        else:
-            errors['domain'].append(
-                ErrorDetail(
-                    'This endpoint does not support creation of Donations with that domain.',
-                    code='invalid',
-                )
-            )
 
         bid_total = reduce(lambda a, b: a + b, (b['amount'] for b in attrs['bids']), 0)
         if bid_total > attrs['amount']:
@@ -343,9 +358,15 @@ class DonateViewSet(GenericViewSet):
                 donation.full_clean()
                 donation.save()
                 # get_or_create isn't usable in transactions, so for new suggestions we lock the parents instead to assure atomicity
-                Bid.objects.filter(
-                    id__in=(b['parent'] for b in data['bids'] if 'parent' in b)
-                ).select_for_update()
+                # have to evaluate the QS to actually lock the rows
+                logger.debug(
+                    '%d',
+                    len(
+                        Bid.objects.filter(
+                            id__in=(b['parent'] for b in data['bids'] if 'parent' in b)
+                        ).select_for_update()
+                    ),
+                )
                 for bid_data in data['bids']:
                     if 'id' in bid_data:
                         bid = Bid.objects.get(id=bid_data['id'])

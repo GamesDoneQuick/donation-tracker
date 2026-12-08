@@ -280,6 +280,14 @@ class TestDonation(TestCase):
             donation.save()
             task.delay.assert_not_called()
 
+            # switching from DRAFT to LOCAL should rebroadcast
+
+            donation.domain = 'DRAFT'
+            donation.save()
+            donation.domain = 'LOCAL'
+            donation.save()
+            task.delay.assert_called_with(donation.id)
+
             # test here for convenience
             bid = donation.bids.create(bid=self.bid, amount=donation.amount)
             task.delay.assert_called_with(donation.id)
@@ -298,6 +306,14 @@ class TestDonation(TestCase):
             donation.save()
             task.assert_not_called()
 
+            # switching from DRAFT to LOCAL should rebroadcast
+
+            donation.domain = 'DRAFT'
+            donation.save()
+            donation.domain = 'LOCAL'
+            donation.save()
+            task.assert_called_with(donation.id)
+
             # test here for convenience
             bid = donation.bids.create(bid=self.bid, amount=donation.amount)
             task.assert_called_with(donation.id)
@@ -306,6 +322,28 @@ class TestDonation(TestCase):
 
             bid.save()
             task.assert_not_called()
+
+    def test_draft_and_local(self):
+        donation = models.Donation.objects.create(amount=50, currency='USD')
+        time_received = donation.timereceived
+
+        donation.transactionstate = 'PENDING'
+        donation.save()
+        self.assertEqual(donation.transactionstate, 'COMPLETED')
+        self.assertEqual(donation.timereceived, donation.cleared_at)
+
+        donation.domain = 'DRAFT'
+        donation.donor = None
+        donation.full_clean()
+        donation.save()
+        self.assertEqual(donation.transactionstate, 'PENDING')
+        self.assertIsNone(donation.cleared_at)
+
+        donation.domain = 'LOCAL'
+        donation.save()
+        self.assertEqual(donation.transactionstate, 'COMPLETED')
+        self.assertEqual(donation.timereceived, donation.cleared_at)
+        self.assertNotEqual(time_received, donation.timereceived)  # should have changed
 
 
 class TestDonationAdmin(TestCase, AssertionHelpers):
@@ -336,6 +374,12 @@ class TestDonationAdmin(TestCase, AssertionHelpers):
             donor=self.donor,
             amount=5,
             event=self.event,
+        )
+        self.draft_donation = models.Donation.objects.create(
+            donor=self.donor,
+            amount=5,
+            event=self.event,
+            domain='DRAFT',
         )
         self.archived_donation = models.Donation.objects.create(
             donor=self.donor,
@@ -368,7 +412,8 @@ class TestDonationAdmin(TestCase, AssertionHelpers):
                 self.assertFalse(response.context['has_delete_permission'])
                 response = self.client.post(
                     reverse(
-                        'admin:tracker_donation_change', args=(self.archived_event.id,)
+                        'admin:tracker_donation_change',
+                        args=(self.archived_donation.id,),
                     )
                 )
                 self.assertEqual(response.status_code, 403)
@@ -456,32 +501,63 @@ class TestDonationAdmin(TestCase, AssertionHelpers):
             self.assertIn('ipns_', fieldsets, msg='IPNs field is missing')
 
         with self.subTest('normal editor'):
-            request.user = self.unlocked_user
-            form = self.donation_admin.get_form(request)
-            self.assertSetDisjoint(
-                form.base_fields,
-                {'domain', 'fee', 'testdonation'},
-                msg='Fields are read only without special permission',
-            )
-
-            form = self.donation_admin.get_form(request, self.donation)
-            self.assertNotIn(
-                'transactionstate',
-                form.base_fields,
-                msg='Field is read only without special permission',
-            )
-
-            self.donation.domain = 'PAYPAL'
+            self.donation.domain = 'LOCAL'
             self.donation.save()
-            form = self.donation_admin.get_form(request, self.donation)
-            self.assertSetDisjoint(
-                form.base_fields,
-                {'donor', 'event', 'timereceived', 'amount', 'currency'},
-                msg='Fields are read only for non-local donations without special permission',
-            )
-            self.assertIn(
-                'readstate', form.base_fields, msg='Field is editable when not READY'
-            )
+
+            request.user = self.unlocked_user
+            with self.subTest('new donation'):
+                form = self.donation_admin.get_form(request)
+                self.assertSetDisjoint(
+                    form.base_fields,
+                    {'fee', 'testdonation'},
+                    msg='Fields are read only without special permission',
+                )
+                self.assertSetEqual(
+                    set(c[0] for c in form.base_fields['domain'].choices),
+                    {'LOCAL', 'DRAFT'},
+                    msg='Unexpected choices in domain field',
+                )
+
+            with self.subTest('local donation'):
+                form = self.donation_admin.get_form(request, self.donation)
+                self.assertNotIn(
+                    'transactionstate',
+                    form.base_fields,
+                    msg='Field is read only without special permission',
+                )
+                self.assertSetEqual(
+                    set(c[0] for c in form.base_fields['domain'].choices),
+                    {'LOCAL', 'DRAFT'},
+                    msg='Unexpected choices in domain field',
+                )
+
+            with self.subTest('draft donation'):
+                form = self.donation_admin.get_form(request, self.draft_donation)
+                self.assertNotIn(
+                    'transactionstate',
+                    form.base_fields,
+                    msg='Field is read only without special permission',
+                )
+                self.assertSetEqual(
+                    set(c[0] for c in form.base_fields['domain'].choices),
+                    {'LOCAL', 'DRAFT'},
+                    msg='Unexpected choices in domain field',
+                )
+
+            with self.subTest('paypal donation'):
+                self.donation.domain = 'PAYPAL'
+                self.donation.save()
+                form = self.donation_admin.get_form(request, self.donation)
+                self.assertSetDisjoint(
+                    form.base_fields,
+                    {'donor', 'event', 'timereceived', 'amount', 'currency', 'domain'},
+                    msg='Fields are read only for non-local donations without special permission',
+                )
+                self.assertIn(
+                    'readstate',
+                    form.base_fields,
+                    msg='Field is editable when not READY',
+                )
 
             self.event.screening_mode = 'two_pass'
             self.event.save()

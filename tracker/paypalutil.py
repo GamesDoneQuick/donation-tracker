@@ -1,5 +1,4 @@
 import contextlib
-import datetime
 import logging
 import re
 from decimal import Decimal
@@ -80,7 +79,7 @@ def _track_donation_pending(donation, ipn, receivers_fault):
         AnalyticsEventTypes.DONATION_PENDING,
         {
             **_get_donation_event_fields(donation),
-            'timestamp': datetime.datetime.utcnow(),
+            'timestamp': util.utcnow(),
             'pending_reason': ipn.pending_reason,
             'reason_code': ipn.reason_code,
             'receivers_fault': receivers_fault,
@@ -94,7 +93,7 @@ def _track_donation_completed(donation):
         AnalyticsEventTypes.DONATION_COMPLETED,
         {
             **_get_donation_event_fields(donation),
-            'timestamp': datetime.datetime.utcnow(),
+            'timestamp': util.utcnow(),
         },
     )
 
@@ -105,7 +104,7 @@ def _track_donation_cancelled(donation):
         AnalyticsEventTypes.DONATION_CANCELLED,
         {
             **_get_donation_event_fields(donation),
-            'timestamp': datetime.datetime.utcnow(),
+            'timestamp': util.utcnow(),
         },
     )
 
