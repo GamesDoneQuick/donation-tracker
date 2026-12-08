@@ -554,7 +554,9 @@ class EventAdmin(RelatedUserMixin, CustomModelAdmin):
         writer.writerow(
             [
                 'All Anonymous Donations',
-                anon.aggregate(Sum('amount'))['amount__sum'].quantize(Decimal('1.00')),
+                (anon.aggregate(Sum('amount'))['amount__sum'] or Decimal('0')).quantize(
+                    Decimal('1.00')
+                ),
                 anon.count(),
             ]
         )

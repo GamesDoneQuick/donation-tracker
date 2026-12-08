@@ -507,7 +507,9 @@ def generate_donation(
     if domain:
         donation.domain = domain
     else:
-        donation.domain = rand.choice(DonationDomainChoices)[0]
+        donation.domain = rand.choice(
+            tuple(c for c in DonationDomainChoices if c[0] != 'DRAFT')
+        )[0]
     donation.domainId = str(rand.getrandbits(64))
     donation.fee = (donation.amount * Decimal(0.03)).quantize(
         Decimal('0.01'), rounding=decimal.ROUND_UP
