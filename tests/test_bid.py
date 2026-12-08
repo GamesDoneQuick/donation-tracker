@@ -81,22 +81,23 @@ class TestBidBase(TestCase, AssertionHelpers):
             state='OPENED',
             allowuseroptions=True,
         )
-        self.opened_parent_bid.save()
         self.closed_parent_bid = models.Bid.objects.create(
             name='Closed Parent Test', speedrun=self.run, state='CLOSED'
         )
-        self.closed_parent_bid.save()
         self.hidden_parent_bid = models.Bid.objects.create(
             name='Hidden Parent Test', speedrun=self.run, state='HIDDEN'
         )
-        self.hidden_parent_bid.save()
+        self.disjoint_parent_bid = models.Bid.objects.create(
+            name='Disjoint Parent Test',
+            speedrun=self.run,
+            state='OPENED',
+            disjoint_children=True,
+        )
         self.opened_bid = models.Bid.objects.create(
             name='Opened Test',
-            istarget=True,
             parent=self.opened_parent_bid,
             state='OPENED',
         )
-        self.opened_bid.save()
         # this one needs a different parent because of the way opened/closed interacts through the tree
         self.closed_bid = models.Bid.objects.create(
             name='Closed Test',
@@ -104,28 +105,39 @@ class TestBidBase(TestCase, AssertionHelpers):
             parent=self.closed_parent_bid,
             state='CLOSED',
         )
-        self.closed_bid.save()
+        self.disjoint_opened_bid = models.Bid.objects.create(
+            name='Disjoint Opened Test',
+            parent=self.disjoint_parent_bid,
+            state='OPENED',
+        )
+        self.disjoint_closed_bid = models.Bid.objects.create(
+            name='Disjoint Closed Test',
+            parent=self.disjoint_parent_bid,
+            state='CLOSED',
+        )
+        self.disjoint_hidden_bid = models.Bid.objects.create(
+            name='Disjoint Hidden Test',
+            parent=self.disjoint_parent_bid,
+            state='HIDDEN',
+        )
         self.hidden_bid = models.Bid.objects.create(
             name='Hidden Test',
             istarget=True,
             parent=self.hidden_parent_bid,
             state='HIDDEN',
         )
-        self.hidden_bid.save()
         self.denied_bid = models.Bid.objects.create(
             name='Denied Test',
             istarget=True,
             parent=self.opened_parent_bid,
             state='DENIED',
         )
-        self.denied_bid.save()
         self.pending_bid = models.Bid.objects.create(
             name='Pending Test',
             istarget=True,
             parent=self.opened_parent_bid,
             state='PENDING',
         )
-        self.pending_bid.save()
         self.challenge = models.Bid.objects.create(
             name='Challenge',
             istarget=True,
@@ -403,6 +415,54 @@ class TestBid(TestBidBase):
                     msg=f'Child state `{state}` should not have propagated from parent during child save',
                 )
 
+    def test_disjoint_children(self):
+        self.assertEqual(self.disjoint_opened_bid.state, 'OPENED')
+        self.assertEqual(self.disjoint_closed_bid.state, 'CLOSED')
+        self.assertEqual(self.disjoint_hidden_bid.state, 'HIDDEN')
+        self.disjoint_parent_bid.state = 'CLOSED'
+        self.disjoint_parent_bid.save()
+        self.disjoint_opened_bid.refresh_from_db()
+        self.disjoint_closed_bid.refresh_from_db()
+        self.disjoint_hidden_bid.refresh_from_db()
+        self.assertEqual(self.disjoint_opened_bid.state, 'CLOSED')
+        self.assertEqual(self.disjoint_closed_bid.state, 'CLOSED')
+        self.assertEqual(self.disjoint_hidden_bid.state, 'CLOSED')
+        self.disjoint_parent_bid.state = 'HIDDEN'
+        self.disjoint_parent_bid.save()
+        self.disjoint_opened_bid.refresh_from_db()
+        self.disjoint_closed_bid.refresh_from_db()
+        self.disjoint_hidden_bid.refresh_from_db()
+        self.assertEqual(self.disjoint_opened_bid.state, 'HIDDEN')
+        self.assertEqual(self.disjoint_closed_bid.state, 'HIDDEN')
+        self.assertEqual(self.disjoint_hidden_bid.state, 'HIDDEN')
+        self.disjoint_parent_bid.state = 'OPENED'
+        self.disjoint_parent_bid.save()
+        self.disjoint_hidden_bid.refresh_from_db()
+        self.disjoint_opened_bid.state = 'OPENED'
+        self.disjoint_opened_bid.save()
+        self.disjoint_closed_bid.state = 'CLOSED'
+        self.disjoint_closed_bid.save()
+        self.disjoint_hidden_bid.save()  # should not have changed
+        self.assertEqual(self.disjoint_opened_bid.state, 'OPENED')
+        self.assertEqual(self.disjoint_closed_bid.state, 'CLOSED')
+        self.assertEqual(self.disjoint_hidden_bid.state, 'HIDDEN')
+
+        self.disjoint_opened_bid.istarget = False
+        self.disjoint_opened_bid.save()
+        self.assertTrue(self.disjoint_opened_bid.istarget)
+
+        with self.assertRaises(
+            ValidationError, msg='Children cannot have disjoint children'
+        ):
+            self.disjoint_opened_bid.disjoint_children = True
+            self.disjoint_opened_bid.full_clean()
+
+        with self.assertRaises(
+            ValidationError, msg='Targets cannot have disjoint children'
+        ):
+            self.challenge.disjoint_children = True
+            self.challenge.full_clean()
+
     def test_chain_propagation(self):
         # should have happened on creation
         self.assertTrue(self.chain_middle.chain)
@@ -569,6 +629,8 @@ class TestBidAdmin(TestBidBase):
             self.client.force_login(self.super_user)
             response = self.client.get(reverse('admin:tracker_bid_changelist'))
             self.assertEqual(response.status_code, 200)
+
+            # fresh add
             response = self.client.get(reverse('admin:tracker_bid_add'))
             self.assertIsNone(find_admin_inline(response, BidOptionInline))
             self.assertIsNone(find_admin_inline(response, BidDependentsInline))
@@ -578,6 +640,8 @@ class TestBidAdmin(TestBidBase):
                 set(models.Bid.TOP_LEVEL_STATES),
                 {c[0] for c in response.context['adminform'].fields['state'].choices},
             )
+
+            # change open parent
             response = self.client.get(
                 reverse('admin:tracker_bid_change', args=(self.opened_parent_bid.id,))
             )
@@ -605,6 +669,8 @@ class TestBidAdmin(TestBidBase):
             self.assertIsNone(find_admin_inline(response, BidChainedInline))
             self.assertTrue(response.context['has_change_permission'])
             self.assertTrue(response.context['has_delete_permission'])
+
+            # looking at child
             response = self.client.get(
                 reverse('admin:tracker_bid_change', args=(self.opened_bid.id,))
             )
@@ -613,6 +679,100 @@ class TestBidAdmin(TestBidBase):
                 {self.opened_parent_bid.state, *models.Bid.EXTRA_CHILD_STATES},
                 {c[0] for c in response.context['adminform'].fields['state'].choices},
             )
+            self.assertNotIn('istarget', response.context['adminform'].fields)
+
+            # disjoint parent
+            response = self.client.get(
+                reverse('admin:tracker_bid_change', args=(self.disjoint_parent_bid.id,))
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                set(models.Bid.TOP_LEVEL_STATES),
+                {c[0] for c in response.context['adminform'].fields['state'].choices},
+            )
+            options_inline = find_admin_inline(response, BidOptionInline)
+            self.assertIn('state', options_inline.forms[0].fields)
+            self.assertEqual(
+                set(models.Bid.TOP_LEVEL_STATES),
+                {c[0] for c in options_inline.forms[0].fields['state'].choices},
+            )
+            self.assertIsNone(find_admin_inline(response, BidDependentsInline))
+            self.assertIsNone(find_admin_inline(response, BidChainedInline))
+            self.assertTrue(response.context['has_change_permission'])
+            self.assertTrue(response.context['has_delete_permission'])
+
+            # disjoint parent with non-open states
+            for state in ['CLOSED', 'HIDDEN']:
+                self.disjoint_parent_bid.state = state
+                self.disjoint_parent_bid.save()
+                response = self.client.get(
+                    reverse(
+                        'admin:tracker_bid_change', args=(self.disjoint_parent_bid.id,)
+                    )
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    set(models.Bid.TOP_LEVEL_STATES),
+                    {
+                        c[0]
+                        for c in response.context['adminform'].fields['state'].choices
+                    },
+                )
+                options_inline = find_admin_inline(response, BidOptionInline)
+                self.assertNotIn('state', options_inline.forms[0].fields)
+
+            # change open parent after setting disjoint flag
+            self.opened_parent_bid.disjoint_children = True
+            self.opened_parent_bid.save()
+            response = self.client.get(
+                reverse('admin:tracker_bid_change', args=(self.opened_parent_bid.id,))
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                set(models.Bid.TOP_LEVEL_STATES),
+                {c[0] for c in response.context['adminform'].fields['state'].choices},
+            )
+            options_inline = find_admin_inline(response, BidOptionInline)
+            self.assertIn('state', options_inline.forms[0].fields)
+            self.assertEqual(
+                set(models.Bid.ALL_STATES),
+                {c[0] for c in options_inline.forms[0].fields['state'].choices},
+            )
+
+            # disjoint child with user options
+
+            response = self.client.get(
+                reverse('admin:tracker_bid_change', args=(self.opened_bid.id,))
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                set(models.Bid.ALL_STATES),
+                {c[0] for c in response.context['adminform'].fields['state'].choices},
+            )
+
+            # close parent with disjoint flag
+            self.opened_parent_bid.state = 'CLOSED'
+            self.opened_parent_bid.save()
+            response = self.client.get(
+                reverse('admin:tracker_bid_change', args=(self.opened_parent_bid.id,))
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                set(models.Bid.TOP_LEVEL_STATES),
+                {c[0] for c in response.context['adminform'].fields['state'].choices},
+            )
+            options_inline = find_admin_inline(response, BidOptionInline)
+            self.assertIn('state', options_inline.forms[0].fields)
+            self.assertEqual(
+                {self.opened_parent_bid.state, *models.Bid.EXTRA_CHILD_STATES},
+                {c[0] for c in options_inline.forms[0].fields['state'].choices},
+            )
+            self.assertEqual(
+                {'Inherit Parent State', 'Pending', 'Denied'},
+                {c[1] for c in options_inline.forms[0].fields['state'].choices},
+            )
+
+            # archived
             response = self.client.get(
                 reverse('admin:tracker_bid_change', args=(self.archived_challenge.id,))
             )
@@ -622,6 +782,8 @@ class TestBidAdmin(TestBidBase):
             self.assertIsNone(find_admin_inline(response, BidOptionInline))
             self.assertIsNotNone(find_admin_inline(response, BidDependentsInline))
             self.assertIsNone(find_admin_inline(response, BidChainedInline))
+
+            # closed parent
             response = self.client.get(
                 reverse('admin:tracker_bid_change', args=(self.closed_parent_bid.id,))
             )
@@ -630,16 +792,20 @@ class TestBidAdmin(TestBidBase):
             self.assertNotIn('state', options_inline.forms[0].fields)
             self.assertIsNone(find_admin_inline(response, BidDependentsInline))
             self.assertIsNone(find_admin_inline(response, BidChainedInline))
+
+            # closed child
             response = self.client.get(
                 reverse('admin:tracker_bid_change', args=(self.closed_bid.id,))
             )
             self.assertEqual(response.status_code, 200)
             self.assertEqual(
                 {'description', 'shortdescription', 'istarget', 'estimate'}
-                & set(options_inline.forms[0].fields),
+                & set(response.context['adminform'].fields),
                 {'description', 'shortdescription', 'istarget', 'estimate'},
             )
             self.assertNotIn('state', response.context['adminform'].fields)
+
+            # pieces of the chain
             for chain in [self.chain_top, self.chain_middle, self.chain_bottom]:
                 response = self.client.get(
                     reverse('admin:tracker_bid_change', args=(chain.id,))
@@ -698,6 +864,7 @@ class TestBidAdmin(TestBidBase):
                         self.closed_bid.id,
                         self.hidden_parent_bid.id,
                         self.archived_challenge.id,
+                        self.disjoint_closed_bid.id,
                     ],
                 },
             )
@@ -705,6 +872,9 @@ class TestBidAdmin(TestBidBase):
             with self.subTest('should not change child bids without parent'):
                 self.closed_bid.refresh_from_db()
                 self.assertEqual(self.closed_bid.state, 'CLOSED')
+            with self.subTest('should change selected disjoint children'):
+                self.disjoint_closed_bid.refresh_from_db()
+                self.assertEqual(self.disjoint_closed_bid.state, 'OPENED')
             with self.subTest('should propagate change to children'):
                 self.hidden_parent_bid.refresh_from_db()
                 self.assertEqual(self.hidden_parent_bid.state, 'OPENED')
@@ -713,6 +883,27 @@ class TestBidAdmin(TestBidBase):
             with self.subTest('should not change archived events'):
                 self.archived_challenge.refresh_from_db()
                 self.assertEqual(self.archived_challenge.state, 'CLOSED')
+
+            self.disjoint_parent_bid.state = 'CLOSED'
+            self.disjoint_parent_bid.save()
+
+            response = self.client.post(
+                reverse('admin:tracker_bid_changelist'),
+                {
+                    'action': 'bid_open_action',
+                    ACTION_CHECKBOX_NAME: [
+                        self.disjoint_parent_bid.id,
+                    ],
+                },
+            )
+
+            # for consistency with existing behavior
+
+            with self.subTest(
+                'should change children recursively when used on a disjoint parent'
+            ):
+                self.disjoint_closed_bid.refresh_from_db()
+                self.assertEqual(self.disjoint_closed_bid.state, 'OPENED')
 
     def test_donation_bid_admin(self):
         self.donation_bid = models.DonationBid.objects.create(

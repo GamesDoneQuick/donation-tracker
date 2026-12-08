@@ -148,6 +148,11 @@ class Bid(mptt.models.MPTTModel):
             ('CLOSED', 'Closed'),
         ),
     )
+    disjoint_children = models.BooleanField(
+        default=False,
+        verbose_name='Disjoint Children',
+        help_text='Whether to allow an Opened parent to have Closed/Hidden children',
+    )
     description = models.TextField(max_length=1024, blank=True)
     shortdescription = models.TextField(
         max_length=256,
@@ -340,6 +345,12 @@ class Bid(mptt.models.MPTTModel):
                         _('Cannot set that parent, parent is a non-chained target')
                     )
                 )
+            if self.parent.allowuseroptions:
+                self.istarget = True
+            if self.disjoint_children:
+                errors['disjoint_children'].append(
+                    ValidationError(_('Cannot set that flag on a child bid'))
+                )
             if self.goal is not None and not (self.chain or self.parent.chain):
                 errors['goal'].append(
                     ValidationError(_('Cannot set a goal in a non-chained child bid'))
@@ -398,6 +409,10 @@ class Bid(mptt.models.MPTTModel):
             elif self.pk and self.options.count() != 0:
                 errors['istarget'].append(
                     ValidationError(_('Targets cannot have children'))
+                )
+            if self.disjoint_children:
+                errors['disjoint_children'].append(
+                    ValidationError(_('Targets cannot have disjoint children'))
                 )
             if self.accepted_number:
                 errors['accepted_number'].append(
@@ -539,6 +554,18 @@ class Bid(mptt.models.MPTTModel):
         if self.parent and not skip_parent:
             self.parent.save()
 
+    @property
+    def inherit_parent_state(self):
+        if not self.parent_id:
+            return False
+        if self.state in ['PENDING', 'DENIED']:
+            return False
+        return self.parent.child_inherits_state
+
+    @property
+    def child_inherits_state(self):
+        return self.state != 'OPENED' or not self.disjoint_children
+
     def check_parent(self):
         self.parent.refresh_from_db()
         changed = False
@@ -550,10 +577,14 @@ class Bid(mptt.models.MPTTModel):
             self.event = self.parent.event
             changed = True
         if (
-            self.state not in ['PENDING', 'DENIED']
-            and self.state != self.parent.state
-            and self.parent_id != 20634
-        ):
+            self.parent.allowuseroptions or self.parent.disjoint_children
+        ) and not self.istarget:
+            self.istarget = True
+            changed = True
+        # this gets a little complicated with the disjoint flag, but here's the simplified version:
+        # 1) Pending/Denied children always keep their state
+        # 2) Other states inherit the parent state if the parent is not Opened, or the flag is false
+        if self.inherit_parent_state:
             self.state = self.parent.state
             changed = True
         if self.chain != self.parent.chain:
