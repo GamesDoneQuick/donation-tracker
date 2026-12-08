@@ -54,7 +54,12 @@ DonorVisibilityChoices = (
     ('ANON', 'Anonymous'),
 )
 
-DonationDomainChoices = (('LOCAL', 'Local'), ('CHIPIN', 'ChipIn'), ('PAYPAL', 'PayPal'))
+DonationDomainChoices = (
+    ('LOCAL', 'Local'),
+    ('CHIPIN', 'ChipIn'),
+    ('PAYPAL', 'PayPal'),
+    ('DRAFT', 'Draft'),
+)
 
 LanguageChoices = (
     ('un', 'Unknown'),
@@ -72,6 +77,12 @@ class DonationQuerySet(models.QuerySet):
         if not settings.PAYPAL_TEST:
             qs = qs.filter(testdonation=False)
         return qs.filter(transactionstate='COMPLETED')
+
+    def completed_or_draft(self):
+        qs = self
+        if not settings.PAYPAL_TEST:
+            qs = qs.filter(testdonation=False)
+        return qs.filter(Q(transactionstate='COMPLETED') | Q(domain='DRAFT'))
 
     def pending(self):
         return self.filter(transactionstate='PENDING')
@@ -356,9 +367,13 @@ class Donation(models.Model):
         errors = defaultdict(list)
         if self.domain == 'LOCAL' and not self.donor:
             errors['donor'].append('Local donations must have a donor')
-        if self.transactionstate != 'PENDING' and not self.donor:
+        if (
+            self.transactionstate != 'PENDING'
+            and self.domain != 'DRAFT'
+            and not self.donor
+        ):
             errors['donor'].append(
-                'Donation must have a donor when in a non-pending state'
+                'Donation must have a donor when in a non-pending, non-draft state'
             )
 
         if self.id:
@@ -399,6 +414,9 @@ class Donation(models.Model):
         if self.domain == 'LOCAL':  # local donations are always complete, duh
             self.cleared_at = self.timereceived
             self.transactionstate = 'COMPLETED'
+        elif self.domain == 'DRAFT':  # draft donations are always pending
+            self.cleared_at = None
+            self.transactionstate = 'PENDING'
         # reminder that this does not run during migrations tests, so you have to provide the domainId yourself
         if not self.domainId:
             self.domainId = f'{int(time.time())}-{random.getrandbits(128)}'
@@ -412,7 +430,21 @@ class Donation(models.Model):
         # TODO: language detection again?
         self.commentlanguage = 'un'
 
-        post = self.id is None and self.domain == 'LOCAL'
+        # either it's a new local donation, or we're switching from draft to local
+
+        local_to_draft = (
+            self.domain == 'LOCAL'
+            and self.id
+            and (me := Donation.objects.filter(id=self.id).first())
+            and me.domain == 'DRAFT'
+        )
+
+        if local_to_draft:
+            self.cleared_at = self.timereceived = datetime.datetime.now(
+                tz=datetime.timezone.utc
+            )
+
+        post = local_to_draft or (self.id is None and self.domain == 'LOCAL')
 
         super(Donation, self).save(*args, **kwargs)
 

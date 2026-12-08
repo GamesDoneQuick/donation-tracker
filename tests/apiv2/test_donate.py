@@ -127,14 +127,103 @@ class TestDonate(APITestCase):
                     expected_error_codes={'amount': 'invalid'},
                 )
 
-            # FIXME: permission error instead?
             with self.subTest('local without donor'):
                 self.post_new(
                     data={**valid, 'domain': 'LOCAL'},
                     status_code=400,
                     model_name='donate',
                     expected_error_codes={'domain': 'invalid'},
+                    user=self.add_user,
                 )
+
+            with self.subTest('paypal with donor'):
+                # actual info doesn't matter, it's if it's present at all
+                self.post_new(
+                    data={**valid, 'donor_id': self.donor.id},
+                    status_code=400,
+                    model_name='donate',
+                    expected_error_codes={'donor_id': 'invalid'},
+                    user=None,
+                )
+
+                self.post_new(
+                    data={**valid, 'donor_email': self.donor.email},
+                    status_code=400,
+                    model_name='donate',
+                    expected_error_codes={'donor_email': 'invalid'},
+                    user=None,
+                )
+
+            for domain in ['local', 'draft']:
+                with self.subTest(domain=domain):
+                    with self.subTest('invalid donor id'):
+                        self.post_new(
+                            data={**valid, 'donor_id': 500, 'domain': domain.upper()},
+                            status_code=400,
+                            model_name='donate',
+                            expected_error_codes={'donor_id': 'invalid'},
+                            user=self.add_user,
+                        )
+
+                    with self.subTest('invalid donor email'):
+                        self.post_new(
+                            data={
+                                **valid,
+                                'donor_email': 'nope@example.com',
+                                'domain': domain.upper(),
+                            },
+                            status_code=400,
+                            model_name='donate',
+                            expected_error_codes={'donor_email': 'invalid'},
+                            user=self.add_user,
+                        )
+
+                    with self.subTest('without permission'):
+                        # check both valid and invalid info, the response should be the same
+
+                        self.post_new(
+                            data={
+                                **valid,
+                                'donor_id': self.donor.id,
+                                'domain': domain.upper(),
+                            },
+                            status_code=403,
+                            model_name='donate',
+                            user=None,
+                        )
+
+                        self.post_new(
+                            data={
+                                **valid,
+                                'donor_email': self.donor.email,
+                                'domain': domain.upper(),
+                            },
+                            status_code=403,
+                            model_name='donate',
+                            user=None,
+                        )
+
+                        self.post_new(
+                            data={
+                                **valid,
+                                'donor_id': 500,
+                                'domain': domain.upper(),
+                            },
+                            status_code=403,
+                            model_name='donate',
+                            user=None,
+                        )
+
+                        self.post_new(
+                            data={
+                                **valid,
+                                'donor_email': 'nope@example.com',
+                                'domain': domain.upper(),
+                            },
+                            status_code=403,
+                            model_name='donate',
+                            user=None,
+                        )
 
             with self.subTest('other domain'):
                 self.post_new(
@@ -142,11 +231,61 @@ class TestDonate(APITestCase):
                     status_code=400,
                     model_name='donate',
                     expected_error_codes={'domain': 'invalid'},
+                    user=self.add_user,
                 )
 
             with self.subTest('invalid bid'):
                 self.post_new(
                     data={**valid, 'bids': [{'id': 500, 'amount': 1}]},
+                    status_code=400,
+                    model_name='donate',
+                    expected_error_codes={'bids': 'invalid'},
+                )
+
+            with self.subTest('invalid bid (string)'):
+                self.post_new(
+                    data={**valid, 'bids': [{'id': 'foo', 'amount': 1}]},
+                    status_code=400,
+                    model_name='donate',
+                    expected_error_codes={'bids': 'invalid'},
+                )
+
+            with self.subTest('invalid bid (wrong type)'):
+                self.post_new(
+                    data={**valid, 'bids': [{'id': ['foo'], 'amount': 1}]},
+                    status_code=400,
+                    model_name='donate',
+                    expected_error_codes={'bids': 'invalid'},
+                )
+
+            with self.subTest('invalid parent'):
+                self.post_new(
+                    data={
+                        **valid,
+                        'bids': [{'parent': 500, 'name': 'Whomp', 'amount': 1}],
+                    },
+                    status_code=400,
+                    model_name='donate',
+                    expected_error_codes={'bids': 'invalid'},
+                )
+
+            with self.subTest('invalid parent (string)'):
+                self.post_new(
+                    data={
+                        **valid,
+                        'bids': [{'parent': 'foo', 'name': 'Whomp', 'amount': 1}],
+                    },
+                    status_code=400,
+                    model_name='donate',
+                    expected_error_codes={'bids': 'invalid'},
+                )
+
+            with self.subTest('invalid parent (wrong type)'):
+                self.post_new(
+                    data={
+                        **valid,
+                        'bids': [{'parent': ['foo'], 'name': 'Whomp', 'amount': 1}],
+                    },
                     status_code=400,
                     model_name='donate',
                     expected_error_codes={'bids': 'invalid'},
@@ -384,5 +523,20 @@ class TestDonate(APITestCase):
                 status_code=201,
                 user=self.add_user,
             )
+            donation = models.Donation.objects.get(id=response['id'])
+            self.assertV2ModelPresent(DonationSerializer(donation).data, response)
+
+        with self.subTest('create draft'), self.saveSnapshot():
+            response = self.post_new(
+                data={
+                    **valid,
+                    'bids': [],
+                    'domain': 'DRAFT',
+                },
+                model_name='donate',
+                status_code=201,
+                user=self.add_user,
+            )
+
             donation = models.Donation.objects.get(id=response['id'])
             self.assertV2ModelPresent(DonationSerializer(donation).data, response)

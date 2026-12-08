@@ -61,6 +61,7 @@ class TestDonations(APITestCase):
         state: str,
         transactionstate='COMPLETED',
         time: Optional[datetime] = None,
+        domain: Optional[str] = None,
     ):
         commentstate = 'PENDING'
         readstate = 'PENDING'
@@ -95,6 +96,7 @@ class TestDonations(APITestCase):
             transactionstate=transactionstate,
             commentstate=commentstate,
             readstate=readstate,
+            domain=domain,
         )
         return donations
 
@@ -118,6 +120,10 @@ class TestDonations(APITestCase):
                 )
                 # other event
                 self.generate_donations(self.other_event, count=1, state=state)
+
+            self.generate_donations(
+                self.event, count=1, state='pending', domain='DRAFT'
+            )
 
             with self.subTest('unprocessed'):
                 data = self.get_noun(

@@ -70,6 +70,13 @@ class FiltersFeedsTestCase(TestCase):
         models.Donation.objects.filter(
             pk__in=(d.id for d in self.donations[80:120])
         ).update(readstate='READY')
+        self.draft_donations = randgen.generate_donations(
+            self.rand,
+            self.event,
+            10,
+            domain='DRAFT',
+            no_donor=True,
+        )
         self.pending_donations = randgen.generate_donations(
             self.rand,
             self.event,
@@ -88,10 +95,9 @@ class FiltersFeedsTestCase(TestCase):
         )
         self.donation_user = User.objects.create(username='donation')
         self.donation_user.user_permissions.add(
-            Permission.objects.get(name='Can view pending donations')
-        )
-        self.donation_user.user_permissions.add(
-            Permission.objects.get(name='Can view all comments')
+            Permission.objects.get(name='Can view pending donations'),
+            Permission.objects.get(name='Can view donation'),
+            Permission.objects.get(name='Can view all comments'),
         )
 
 
@@ -305,3 +311,16 @@ class TestDonationFeeds(FiltersFeedsTestCase):
         actual = apply_feed_filter(self.query, 'donation', 'toread')
         expected = self.query.filter(Q(readstate='READY'))
         self.assertSetEqual(set(actual), set(expected))
+
+    def test_draft_feed(self):
+        with self.subTest('with permission'):
+            actual = apply_feed_filter(
+                self.query, 'donation', 'draft', user=self.donation_user
+            )
+            expected = self.query.filter(
+                Q(transactionstate='COMPLETED') | Q(domain='DRAFT')
+            )
+            self.assertSetEqual(set(actual), set(expected))
+
+        with self.subTest('without permission'), self.assertRaises(PermissionDenied):
+            apply_feed_filter(self.query, 'donation', 'draft')

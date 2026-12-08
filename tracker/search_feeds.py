@@ -237,7 +237,7 @@ def bid_feed_filter(feed_name, noslice, params, query, user):
 
 def donation_feed_filter(feed_name, noslice, params, query, user):
     if (
-        feed_name not in ['recent', 'toprocess', 'toread', 'all']
+        feed_name not in ['recent', 'toprocess', 'toread', 'draft', 'all']
         and feed_name is not None
     ):
         raise ValueError(f'Unknown feed name `{feed_name}`')
@@ -252,10 +252,16 @@ def donation_feed_filter(feed_name, noslice, params, query, user):
         query = query.to_process()
     elif feed_name == 'toread':
         query = query.to_read()
-    if feed_name != 'all':
+    elif feed_name == 'draft':
+        if not user.has_perm('tracker.view_donation'):
+            raise PermissionDenied
+        query = query.completed_or_draft()
+    elif feed_name == 'all':
+        if not user.has_perm('tracker.view_pending_donation'):
+            raise PermissionDenied
+        # no change to query
+    else:
         query = query.completed()
-    elif not user.has_perm('tracker.view_pending_donation'):
-        raise PermissionDenied
     return query
 
 
