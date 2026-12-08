@@ -184,6 +184,8 @@ class TestIPNProcessing(APITestCase):
         custom = self.donation.paypal_signature.split(':', maxsplit=2)
         custom[2] = util.transpose(custom[2])
 
+        # FIXME: this has a small chance of producing the same signature and thus failing the test
+
         with self.assertTrackerLogs(3, 'paypal'):
             self.assertDonation(
                 task, 'doe@example.com', dict(custom=':'.join(custom)), matches=False
