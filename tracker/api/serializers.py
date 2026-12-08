@@ -563,6 +563,7 @@ class BidSerializer(
             'accepted_number',
             'istarget',
             'allowuseroptions',
+            'disjoint_children',
             'option_max_length',
             'revealedtime',
             'level',
@@ -694,6 +695,7 @@ class BidSerializer(
         if instance.chain or instance.parent_id or instance.istarget:
             del data['accepted_number']
             del data['allowuseroptions']
+            del data['disjoint_children']
         return data
 
     def get_fields(self):
