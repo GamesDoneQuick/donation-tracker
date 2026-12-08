@@ -105,7 +105,7 @@ jobs:
     steps:
       - task: NodeTool@0
         inputs:
-          versionSpec: '24'
+          versionSpec: '26'
 
       - task: Cache@2
         inputs:
@@ -174,12 +174,12 @@ jobs:
       YARN_CACHE_FOLDER: $(Pipeline.Workspace)/.yarn
     strategy:
       matrix:
-        Node20:
-          NODE_VERSION: 20
         Node22:
           NODE_VERSION: 22
         Node24:
           NODE_VERSION: 24
+        Node26:
+          NODE_VERSION: 26
 
     steps:
       - task: NodeTool@0
