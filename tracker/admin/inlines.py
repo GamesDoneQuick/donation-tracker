@@ -56,7 +56,7 @@ class BidInline(CustomStackedInline):
 
     def get_readonly_fields(self, request, obj=None):
         readonly_fields = super().get_readonly_fields(request, obj)
-        if obj and not obj.allowuseroptions and obj.id != 20634:
+        if obj and not obj.allowuseroptions and obj.child_inherits_state:
             readonly_fields = readonly_fields + ('state',)
         return readonly_fields
 
@@ -75,36 +75,38 @@ class BidOptionInline(BidInline):
     def formfield_for_dbfield(self, db_field, request, obj=None, **kwargs):
         field = super().formfield_for_dbfield(db_field, request, **kwargs)
         if db_field.name == 'state' and obj:
-            if obj.allowuseroptions:
+            if not obj.child_inherits_state:
+                if not obj.allowuseroptions:
+                    field.choices = [
+                        ('OPENED', 'Opened'),
+                        ('CLOSED', 'Closed'),
+                        ('HIDDEN', 'Hidden'),
+                    ]
+                else:
+                    pass  # show all options
+            elif obj.allowuseroptions:
                 field.choices = [
                     (obj.state, 'Inherit Parent State'),
                     ('PENDING', 'Pending'),
                     ('DENIED', 'Denied'),
                 ]
-            elif obj.id == 20634:
-                field.choices = [
-                    ('OPENED', 'Opened'),
-                    ('CLOSED', 'Closed'),
-                    ('HIDDEN', 'Hidden'),
-                ]
+            else:
+                # field should be read only
+                raise AssertionError('should not have gotten here')
         return field
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = super().get_fieldsets(request, obj)
-        if obj and obj.allowuseroptions:
-            # hide some fields that don't make sense for user submitted options
-            fieldsets[0][1]['fields'].remove('description')
-            fieldsets[0][1]['fields'].remove('shortdescription')
-            fieldsets[0][1]['fields'].remove('istarget')
-            fieldsets[0][1]['fields'].remove('estimate')
+        if obj:
+            # hide some fields that don't make sense for certain parent flags
+            if obj.allowuseroptions:
+                fieldsets[0][1]['fields'].remove('description')
+                fieldsets[0][1]['fields'].remove('shortdescription')
+            if obj.allowuseroptions or obj.disjoint_children:
+                fieldsets[0][1]['fields'].remove('istarget')
+                fieldsets[0][1]['fields'].remove('estimate')
         fieldsets[0][1]['fields'].remove('goal')
         return fieldsets
-
-    def get_readonly_fields(self, request, obj=None):
-        readonly_fields = super().get_readonly_fields(request, obj)
-        if not (obj and obj.allowuseroptions) and obj.id != 20634:
-            readonly_fields += ('state',)
-        return readonly_fields
 
 
 class BidDependentsInline(BidInline):

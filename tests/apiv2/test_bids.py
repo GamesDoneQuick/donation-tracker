@@ -604,6 +604,7 @@ class TestBidSerializer(TestBidBase, APITestCase):
                         **data,
                         'accepted_number': bid.accepted_number,
                         'allowuseroptions': bid.allowuseroptions,
+                        'disjoint_children': bid.disjoint_children,
                     }
         elif not bid.chain:
             del data['post_run']
