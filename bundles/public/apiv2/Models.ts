@@ -141,6 +141,7 @@ export interface BidBase extends ModelBase {
   accepted_number?: number;
   istarget: boolean;
   allowuseroptions: boolean;
+  disjoint_children?: boolean;
   option_max_length?: null | number;
   readonly revealedtime: null | string;
   tags: string[];

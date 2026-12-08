@@ -8,6 +8,7 @@ from django.urls import path, reverse
 from django.utils.safestring import mark_safe
 
 from tracker import forms, logutil, models, search_filters, util, viewutil
+from tracker.models import Bid
 
 from .filters import BidListFilter, BidParentFilter, RunEventListFilter
 from .inlines import BidChainedInline, BidDependentsInline, BidOptionInline
@@ -29,6 +30,8 @@ class BidAdmin(EventArchivedMixin, CustomModelAdmin):
         'event',
         'tags_',
         'istarget',
+        'allowuseroptions',
+        'disjoint_children',
         'chain',
         'goal',
         'total_count',
@@ -49,6 +52,7 @@ class BidAdmin(EventArchivedMixin, CustomModelAdmin):
         'state',
         'istarget',
         'allowuseroptions',
+        'disjoint_children',
         BidParentFilter,
         BidListFilter,
     )
@@ -131,30 +135,32 @@ class BidAdmin(EventArchivedMixin, CustomModelAdmin):
 
     def get_form(self, request, obj=None, **kwargs):
         form = super().get_form(request, obj, **kwargs)
-        if obj and obj.parent and obj.parent_id != 20634:
-            if 'state' in form.base_fields:
+        if 'state' in form.base_fields:
+            if obj and obj.parent:
+                if obj.inherit_parent_state:
+                    form.base_fields['state'].choices = [
+                        (obj.parent.state, 'Inherit Parent State'),
+                        ('PENDING', 'Pending'),
+                        ('DENIED', 'Denied'),
+                    ]
+                else:
+                    pass  # show all choices
+            else:
+                # you can't add children via this form, so don't present those states
                 form.base_fields['state'].choices = [
-                    (obj.parent.state, 'Inherit Parent State'),
-                    ('PENDING', 'Pending'),
-                    ('DENIED', 'Denied'),
+                    c
+                    for c in form.base_fields['state'].choices
+                    if c[0] in models.Bid.TOP_LEVEL_STATES
                 ]
-        elif 'state' in form.base_fields:
-            # this doesn't allow adding pending/denied children without going through the inline, but I struggle
-            # to think of a use case for that either way
-            form.base_fields['state'].choices = [
-                c
-                for c in form.base_fields['state'].choices
-                if c[0] in models.Bid.TOP_LEVEL_STATES
-            ]
         return form
 
     def get_readonly_fields(self, request, obj=None):
         readonly_fields = super().get_readonly_fields(request, obj)
         if obj and obj.parent:
-            if not obj.parent.allowuseroptions and obj.parent_id != 20634:
-                readonly_fields = readonly_fields + ('state',)
-            if obj.chain:
-                readonly_fields = readonly_fields + ('istarget',)
+            if not obj.parent.allowuseroptions and obj.inherit_parent_state:
+                readonly_fields += ('state',)
+            if obj.chain or obj.parent.allowuseroptions:
+                readonly_fields += ('istarget',)
             readonly_fields = readonly_fields + (
                 'event',
                 'speedrun',
@@ -170,6 +176,7 @@ class BidAdmin(EventArchivedMixin, CustomModelAdmin):
                     'fields': [
                         'name',
                         'state',
+                        'disjoint_children',
                         'description',
                         'shortdescription',
                         'tags',
@@ -206,14 +213,16 @@ class BidAdmin(EventArchivedMixin, CustomModelAdmin):
         if not (obj and obj.chain):
             fieldsets[0][1]['fields'].remove('chain_goal')
             fieldsets[0][1]['fields'].remove('chain_remaining')
-        if obj and obj.parent:
-            fieldsets[0][1]['fields'].remove('close_at')
-            fieldsets[0][1]['fields'].remove('post_run')
-        if obj and (obj.chain or obj.parent):
-            fieldsets[0][1]['fields'].remove('accepted_number')
-            fieldsets[0][1]['fields'].remove('repeat')
-            fieldsets[0][1]['fields'].remove('allowuseroptions')
-            fieldsets[0][1]['fields'].remove('option_max_length')
+        if obj:
+            if obj.parent:
+                fieldsets[0][1]['fields'].remove('disjoint_children')
+                fieldsets[0][1]['fields'].remove('close_at')
+                fieldsets[0][1]['fields'].remove('post_run')
+            if obj.chain or obj.parent:
+                fieldsets[0][1]['fields'].remove('accepted_number')
+                fieldsets[0][1]['fields'].remove('repeat')
+                fieldsets[0][1]['fields'].remove('allowuseroptions')
+                fieldsets[0][1]['fields'].remove('option_max_length')
         return fieldsets
 
     def has_add_permission(self, request):
@@ -260,25 +269,36 @@ class BidAdmin(EventArchivedMixin, CustomModelAdmin):
     bid_hide_action.short_description = 'Set Bids as HIDDEN'
 
     def bid_set_state_action(self, request, queryset, value, recursive=False):
-        unchanged = queryset.filter(event__archived=True)
-        if unchanged.exists():
+        count = queryset.count()
+        queryset = queryset.filter(event__archived=False)
+        if count > queryset.count():
             messages.warning(
                 request,
-                f'{unchanged.count()} bid(s) unchanged due to the event being archived.',
+                f'{count - queryset.count()} bid(s) unchanged due to the event being archived.',
             )
-        queryset = queryset.filter(event__archived=False)
-        if not recursive:
-            unchanged = queryset.filter(level__gt=0).exclude(parent=20634)
-            if unchanged.exists():
+        if not recursive:  # TODO: recursive is always false, currently
+            count = queryset.count()
+            queryset = queryset.filter(
+                Q(level=0)
+                | (Q(parent__disjoint_children=True) & Q(parent__state='OPENED'))
+            )
+            if count > queryset.count():
                 messages.warning(
                     request,
-                    f'{unchanged.count()} bid(s) possibly unchanged because you can only use the dropdown on top level bids.',
+                    f'{count - queryset.count()} bid(s) possibly unchanged because you can only use this action on top level bids or disjointable children.',
                 )
-            queryset = queryset.filter(Q(level=0) | Q(parent=20634))
         total = queryset.count()
         for b in queryset:
             b.state = value
             b.save()  # can't use queryset.update because that doesn't send the post_save signals
+            if value == 'OPENED' and b.disjoint_children:
+                # after some discussion we decided it was better if opening a disjoint parent still opened all the children for consistency's sake
+                # the other two choices already propagate the state even for disjoint parents, so we don't have to explicitly check for that
+                total += (
+                    b.options.filter(state__in=Bid.TOP_LEVEL_STATES)
+                    .exclude(state='OPENED')
+                    .update(state='OPENED')
+                )
             logutil.change(request, b, ['state'])
         if total and not recursive:
             messages.success(request, f'{total} bid(s) changed to {value}.')
