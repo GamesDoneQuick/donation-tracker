@@ -103,9 +103,10 @@ jobs:
         )
       )
     steps:
-      - task: NodeTool@0
+      - task: UseNode@1
         inputs:
-          versionSpec: '26'
+          versionSource: 'spec'
+          version: '26'
 
       - task: Cache@2
         inputs:
@@ -182,9 +183,10 @@ jobs:
           NODE_VERSION: 26
 
     steps:
-      - task: NodeTool@0
+      - task: UseNode@1
         inputs:
-          versionSpec: '$(NODE_VERSION)'
+          versionSource: 'spec'
+          version: '$(NODE_VERSION)'
 
       - task: Cache@2
         inputs:
