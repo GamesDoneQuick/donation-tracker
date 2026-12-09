@@ -9,7 +9,7 @@ Unless otherwise specified, only the latest patch version of each branch is offi
 
 Additionally, if you are planning on developing, and/or building the JS bundles yourself:
 
-- Node (only LTS versions are officially supported, currently 20, 22, and 24)
+- Node (only LTS versions are officially supported, currently 22, 24, and 26)
 - `yarn` (`npm i -g yarn`)
 - `pre-commit` (`pip install pre-commit`)
 
