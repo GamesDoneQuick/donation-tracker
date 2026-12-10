@@ -380,9 +380,9 @@ class DonationAdmin(EventArchivedMixin, CustomModelAdmin):
 class DonorAdmin(RelatedUserMixin, CustomModelAdmin):
     autocomplete_fields = ('user', 'addresscountry')
     search_fields = ('email', 'paypalemail', 'alias', 'firstname', 'lastname')
-    list_filter = ('donation__event', 'visibility')
+    list_filter = ('donation__event', 'visibility', 'ineligible')
     readonly_fields = ('visible_name', 'donations', 'full_alias')
-    list_display = ('__str__', 'visible_name', 'full_alias', 'visibility')
+    list_display = ('__str__', 'visible_name', 'full_alias', 'visibility', 'ineligible')
     fieldsets = [
         (
             None,
@@ -390,6 +390,7 @@ class DonorAdmin(RelatedUserMixin, CustomModelAdmin):
                 'fields': [
                     'email',
                     'alias',
+                    'ineligible',
                     'full_alias',
                     'firstname',
                     'lastname',

@@ -211,6 +211,17 @@ class TestPrizeDrawingGeneratedEvent(TransactionTestCase):
                     self.assertFalse(result)
                     self.assertEqual(0, prize.current_win_count())
 
+    def test_draw_only_ineligible_donors(self):
+        prizeList = randgen.generate_prizes(
+            self.rand, self.event, 1, list_of_runs=self.runsList
+        )
+        models.Donor.objects.update(ineligible=True)
+        for d in self.donorList:
+            randgen.generate_donation_for_prize(self.rand, prizeList[0], donor=d).save()
+        result, message = prizeutil.draw_prize(prizeList[0])
+        self.assertFalse(result)
+        self.assertEqual(prizeList[0].eligible_donors(), {})
+
     def test_draw_prize_one_donor(self):
         startRun = self.runsList[14]
         endRun = self.runsList[28]

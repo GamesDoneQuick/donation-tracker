@@ -499,6 +499,10 @@ class Donor(models.Model):
         ),
         default='CURR',
     )
+    ineligible = models.BooleanField(
+        default=False,
+        help_text='Whether this donor is ineligible for prizes',
+    )
 
     class Meta:
         app_label = 'tracker'
