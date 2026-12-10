@@ -592,7 +592,7 @@ class Prize(models.Model):
 
     def eligible_donors(self) -> dict[models.Model, Decimal]:
         donations = Donation.objects.filter(
-            event=self.event, transactionstate='COMPLETED'
+            event=self.event, transactionstate='COMPLETED', donor__ineligible=False
         ).select_related('donor')
 
         # Apply the country/region filter to the drawing
