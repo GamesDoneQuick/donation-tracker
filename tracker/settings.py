@@ -61,6 +61,14 @@ class TrackerSettings(object):
         )
 
     @property
+    def TRACKER_SHOW_CREDITS(self):
+        return getattr(settings, 'TRACKER_SHOW_CREDITS', True)
+
+    @property
+    def TRACKER_FOOTER_LINKS(self):
+        return getattr(settings, 'TRACKER_FOOTER_LINKS', [])
+
+    @property
     def TRACKER_PAYPAL_MAX_DONATE_AGE(self):
         return getattr(settings, 'TRACKER_PAYPAL_MAX_DONATE_AGE', 60)
 
@@ -105,6 +113,18 @@ class TrackerSettings(object):
     # pass everything else through for convenience
     def __getattr__(self, item):
         return getattr(settings, item)
+
+
+def get_footer_links():
+    if hasattr(settings, 'TRACKER_FOOTER_LINKS'):
+        links = TrackerSettings().TRACKER_FOOTER_LINKS
+        if isinstance(links, (list, tuple)):
+            return list(links)
+        return []
+    privacy_url = TrackerSettings().TRACKER_PRIVACY_POLICY_URL
+    if isinstance(privacy_url, str) and privacy_url:
+        return [('Privacy Policy', privacy_url)]
+    return []
 
 
 @register
@@ -178,6 +198,26 @@ def tracker_settings_checks(app_configs, **kwargs):
     if not isinstance(TrackerSettings().TRACKER_CONTRIBUTORS_URL, str):
         messages.append(
             Error('TRACKER_CONTRIBUTORS_URL should be a string', id='tracker.E109')
+        )
+    if not isinstance(TrackerSettings().TRACKER_SHOW_CREDITS, bool):
+        messages.append(
+            Error('TRACKER_SHOW_CREDITS should be a bool', id='tracker.E122')
+        )
+    footer_links = TrackerSettings().TRACKER_FOOTER_LINKS
+    if not isinstance(footer_links, (list, tuple)) or any(
+        not isinstance(item, (list, tuple))
+        or len(item) != 2
+        or not isinstance(item[0], str)
+        or not item[0].strip()
+        or not isinstance(item[1], str)
+        or not item[1].strip()
+        for item in footer_links
+    ):
+        messages.append(
+            Error(
+                'TRACKER_FOOTER_LINKS should be a list of (label, url) string pairs',
+                id='tracker.E123',
+            )
         )
     if not isinstance(TrackerSettings().TRACKER_PAYPAL_MAX_DONATE_AGE, int):
         messages.append(

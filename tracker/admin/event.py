@@ -27,6 +27,7 @@ from django.views.decorators.csrf import csrf_protect
 import tracker.models.fields
 import tracker.models.tag
 from tracker import forms, logutil, models, search_filters, settings
+from tracker.views.common import template_settings
 
 from ..auth import send_registration_mail
 from . import inlines
@@ -516,11 +517,7 @@ class EventAdmin(RelatedUserMixin, CustomModelAdmin):
                     'ROOT_PATH': reverse('admin:tracker_ui'),
                 },
                 'app_name': 'AdminApp',
-                'settings': {
-                    'TRACKER_SWEEPSTAKES_URL': settings.TRACKER_SWEEPSTAKES_URL,
-                    'TRACKER_LOGO': settings.TRACKER_LOGO,
-                    'TRACKER_CONTRIBUTORS_URL': settings.TRACKER_CONTRIBUTORS_URL,
-                },
+                'settings': template_settings(),
             },
         )
 

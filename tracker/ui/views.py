@@ -17,6 +17,7 @@ from tracker.api.serializers import BidSerializer, EventSerializer, PrizeSeriali
 from tracker.compat import reverse
 from tracker.decorators import no_querystring
 from tracker.models import Bid, Event, Prize
+from tracker.views.common import template_settings
 
 
 def constants(user=None):
@@ -56,11 +57,7 @@ def index(request, **kwargs):
                 'ROOT_PATH': reverse('tracker:ui:index'),
             },
             'app_name': 'TrackerApp',
-            'settings': {
-                'TRACKER_SWEEPSTAKES_URL': settings.TRACKER_SWEEPSTAKES_URL,
-                'TRACKER_LOGO': settings.TRACKER_LOGO,
-                'TRACKER_CONTRIBUTORS_URL': settings.TRACKER_CONTRIBUTORS_URL,
-            },
+            'settings': template_settings(),
         },
     )
 
@@ -144,10 +141,6 @@ def donate(request, event):
             'app_name': 'TrackerApp',
             'API_PREFETCH': prefetch,
             'title': 'Donation Tracker',
-            'settings': {
-                'TRACKER_SWEEPSTAKES_URL': settings.TRACKER_SWEEPSTAKES_URL,
-                'TRACKER_LOGO': settings.TRACKER_LOGO,
-                'TRACKER_CONTRIBUTORS_URL': settings.TRACKER_CONTRIBUTORS_URL,
-            },
+            'settings': template_settings(),
         },
     )
