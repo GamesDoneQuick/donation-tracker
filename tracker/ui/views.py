@@ -37,6 +37,7 @@ def constants(user=None):
         'STATIC_URL': settings.STATIC_URL,
         'PAGINATION_LIMIT': settings.TRACKER_PAGINATION_LIMIT,
         'PAYPAL_MAXIMUM_AMOUNT': settings.TRACKER_PAYPAL_MAXIMUM_AMOUNT,
+        'COLLECT_DONOR_EMAILS': settings.TRACKER_COLLECT_DONOR_EMAILS,
         **extra,
     }
 

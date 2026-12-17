@@ -40,7 +40,7 @@ import styles from './Donate.mod.css';
 const AMOUNT_PRESETS = [25, 50, 75, 100, 250, 500];
 
 function Internal({ event }: { event: Event }) {
-  const { PRIVACY_POLICY_URL, SWEEPSTAKES_URL, PAYPAL_MAXIMUM_AMOUNT } = useConstants();
+  const { PRIVACY_POLICY_URL, SWEEPSTAKES_URL, PAYPAL_MAXIMUM_AMOUNT, COLLECT_DONOR_EMAILS } = useConstants();
   const { data: prizes, ...prizesState } = usePrizesQuery(
     { urlParams: { eventId: event.id, feed: 'current' } },
     { pollingInterval: 300000 },
@@ -80,7 +80,7 @@ function Internal({ event }: { event: Event }) {
     }
   }, [bids, event, prizes]);
 
-  const errors = validateDonation(event, donation, PAYPAL_MAXIMUM_AMOUNT);
+  const errors = validateDonation(event, donation, PAYPAL_MAXIMUM_AMOUNT, COLLECT_DONOR_EMAILS);
 
   const allErrors = React.useMemo(() => {
     let allErrors: RecursiveRecord | null = null;
@@ -185,39 +185,43 @@ function Internal({ event }: { event: Event }) {
           maxLength={32}
           autoFocus
         />
-        <ErrorAlert errors={allErrors?.email} />
-        <TextInput
-          name="email"
-          value={donation.requested_email}
-          label="Email Address"
-          hint={
-            PRIVACY_POLICY_URL && (
-              <>
-                Click <Anchor href={PRIVACY_POLICY_URL}>here</Anchor> for our privacy policy
-              </>
-            )
-          }
-          size={TextInput.Sizes.LARGE}
-          type={TextInput.Types.EMAIL}
-          onChange={updateEmail}
-          maxLength={128}
-        />
+        {COLLECT_DONOR_EMAILS && (
+          <>
+            <ErrorAlert errors={allErrors?.email} />
+            <TextInput
+              name="email"
+              value={donation.requested_email}
+              label="Email Address"
+              hint={
+                PRIVACY_POLICY_URL && (
+                  <>
+                    Click <Anchor href={PRIVACY_POLICY_URL}>here</Anchor> for our privacy policy
+                  </>
+                )
+              }
+              size={TextInput.Sizes.LARGE}
+              type={TextInput.Types.EMAIL}
+              onChange={updateEmail}
+              maxLength={128}
+            />
 
-        <Checkbox
-          checked={donation.email_optin}
-          onChange={toggleWantsEmails}
-          label={
-            <Text size={Text.Sizes.SIZE_14}>
-              {event.receiver_solicitation_text || `Check here to receive emails from ${event.receivername}`}
-            </Text>
-          }>
-          {event.receiver_privacy_policy && (
-            <Text size={Text.Sizes.SIZE_12}>
-              Click <Anchor href={event.receiver_privacy_policy}>here</Anchor> for the privacy policy for{' '}
-              {event.receivername}
-            </Text>
-          )}
-        </Checkbox>
+            <Checkbox
+              checked={donation.email_optin}
+              onChange={toggleWantsEmails}
+              label={
+                <Text size={Text.Sizes.SIZE_14}>
+                  {event.receiver_solicitation_text || `Check here to receive emails from ${event.receivername}`}
+                </Text>
+              }>
+              {event.receiver_privacy_policy && (
+                <Text size={Text.Sizes.SIZE_12}>
+                  Click <Anchor href={event.receiver_privacy_policy}>here</Anchor> for the privacy policy for{' '}
+                  {event.receivername}
+                </Text>
+              )}
+            </Checkbox>
+          </>
+        )}
 
         <ErrorAlert errors={donation.amount != null ? allErrors?.amount : null} />
 

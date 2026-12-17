@@ -1,10 +1,16 @@
 from unittest import mock
+from urllib.parse import urlencode
 
+import responses
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from paypal.standard.conf import SANDBOX_POSTBACK_ENDPOINT
 from paypal.standard.ipn.models import PayPalIPN
 
 from tests import util
 from tests.util import APITestCase, create_ipn
 from tracker import models, paypalutil, settings
+from tracker.compat import reverse
 
 
 @mock.patch('tracker.tasks.post_donation_to_postbacks')
@@ -272,3 +278,206 @@ class TestIPNProcessing(APITestCase):
         self.event.save()
 
         self.assertDonation(task, 'doe@example.com', {}, matches=True, changes=False)
+
+    def test_scrub_ipn_pii_wipes_fields_and_separates_donors(self, task):
+        self.donation.requestedalias = 'Famous'
+        self.donation.requestedemail = 'donor@example.com'
+        self.donation.save()
+
+        with self.settings(TRACKER_PAYPAL_SCRUB_IPN_PII=True):
+            ipn = create_ipn(
+                self.donation,
+                'Real.Payer@example.com',
+                txn_id='TXN1',
+                first_name='Jesse',
+                last_name='Doe',
+                payer_id='PAYER123',
+                address_street='123 Standard St',
+                address_city='Metropolis',
+                address_state='NY',
+                address_zip='12345',
+                address_country_code='US',
+                ipaddress='203.0.113.10',
+                query='payer_email=Real.Payer%40example.com',
+                memo='Secret note',
+            )
+            ipn.refresh_from_db()
+            self.donation.refresh_from_db()
+
+            self.assertEqual(ipn.payer_email, 'txn1@scrubbed.local')
+            self.assertEqual(ipn.first_name, '')
+            self.assertEqual(ipn.last_name, '')
+            self.assertEqual(ipn.payer_id, '')
+            self.assertEqual(ipn.address_street, '')
+            self.assertEqual(ipn.address_city, '')
+            self.assertEqual(ipn.address_state, '')
+            self.assertEqual(ipn.address_zip, '')
+            self.assertEqual(ipn.address_country_code, '')
+            self.assertEqual(ipn.residence_country, '')
+            self.assertIsNone(ipn.ipaddress)
+            self.assertEqual(ipn.query, '')
+            self.assertEqual(ipn.memo, '')
+            self.assertEqual(self.donation.transactionstate, 'COMPLETED')
+            self.assertEqual(self.donation.donor.paypalemail, 'txn1@scrubbed.local')
+            self.assertEqual(self.donation.donor.email, 'donor@example.com')
+            self.assertEqual(self.donation.donor.firstname, '')
+            self.assertEqual(self.donation.donor.lastname, '')
+            self.assertEqual(self.donation.donor.addressstreet, '')
+
+            second_donation = models.Donation.objects.create(
+                event=self.event,
+                amount=10,
+                domain='PAYPAL',
+                transactionstate='PENDING',
+                requestedemail='donor@example.com',
+            )
+            ipn2 = create_ipn(
+                second_donation,
+                'Real.Payer@example.com',
+                txn_id='TXN2',
+                first_name='Jesse',
+                last_name='Doe',
+            )
+            ipn2.refresh_from_db()
+            second_donation.refresh_from_db()
+            self.assertNotEqual(second_donation.donor, self.donation.donor)
+            self.assertEqual(second_donation.donor.paypalemail, 'txn2@scrubbed.local')
+            self.assertEqual(second_donation.donor.email, 'txn2@scrubbed.local')
+
+    def test_scrub_ipn_pii_invalid_and_logged_ipn(self, task):
+        with self.settings(TRACKER_PAYPAL_SCRUB_IPN_PII=True):
+            ipn = create_ipn(
+                self.donation,
+                'secret@example.com',
+                txn_id='BADTXN',
+                flag=True,
+                flag_info='Invalid IPN',
+                first_name='Jesse',
+                ipaddress='203.0.113.10',
+                query='payer_email=secret@example.com',
+            )
+            ipn.refresh_from_db()
+            self.donation.refresh_from_db()
+            self.assertEqual(ipn.payer_email, 'badtxn@scrubbed.local')
+            self.assertEqual(ipn.first_name, '')
+            self.assertIsNone(ipn.ipaddress)
+            self.assertEqual(ipn.query, '')
+            self.assertTrue(ipn.flag)
+            self.assertEqual(ipn.flag_info, 'Invalid IPN')
+            self.assertEqual(self.donation.transactionstate, 'FLAGGED')
+
+            cancel_donation = models.Donation.objects.create(
+                event=self.event, amount=10, domain='PAYPAL', transactionstate='PENDING'
+            )
+            create_ipn(
+                cancel_donation,
+                'cancelled@example.com',
+                txn_id='CANCELTXN',
+                payment_status='Refunded',
+                reason_code='refund',
+            )
+            log_messages = '\n'.join(
+                models.Log.objects.values_list('message', flat=True)
+            )
+            self.assertNotIn('cancelled@example.com', log_messages)
+            self.assertIn('canceltxn@scrubbed.local', log_messages)
+
+    def test_scrub_ipn_pii_never_writes_raw_pii_to_db(self, task):
+        self.event.paypalemail = 'charity@example.com'
+        self.event.save()
+
+        post_data = {
+            'txn_id': 'PRE_SAVE_TXN',
+            'payment_status': 'Completed',
+            'mc_gross': f'{self.donation.amount:.2f}',
+            'mc_fee': '0.35',
+            'mc_currency': 'USD',
+            'business': 'charity@example.com',
+            'receiver_email': 'charity@example.com',
+            'custom': self.donation.paypal_signature,
+            'payer_email': 'Real.Payer@example.com',
+            'first_name': 'Jesse',
+            'last_name': 'Doe',
+            'payer_id': 'PAYER123',
+            'address_street': '123 Standard St',
+            'address_city': 'Metropolis',
+            'address_state': 'NY',
+            'address_zip': '12345',
+            'address_country_code': 'US',
+            'residence_country': 'US',
+            'memo': 'Secret note',
+            'charset': 'utf-8',
+            'test_ipn': '1',
+        }
+
+        with (
+            self.settings(TRACKER_PAYPAL_SCRUB_IPN_PII=True, PAYPAL_TEST=True),
+            responses.RequestsMock() as rsps,
+            CaptureQueriesContext(connection) as queries,
+        ):
+            rsps.add(responses.POST, SANDBOX_POSTBACK_ENDPOINT, body='VERIFIED')
+            resp = self.client.post(
+                reverse('tracker:paypal-ipn'),
+                data=urlencode(post_data),
+                content_type='application/x-www-form-urlencoded',
+                REMOTE_ADDR='203.0.113.10',
+            )
+
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(len(rsps.calls), 1)
+            self.assertIn(
+                'Real.Payer%40example.com', rsps.calls[0].request.body.decode()
+            )
+
+        all_sql = '\n'.join(q['sql'] for q in queries)
+        for pii in (
+            'Real.Payer@example.com',
+            'real.payer@example.com',
+            'Jesse',
+            'Doe',
+            'PAYER123',
+            '123 Standard St',
+            'Metropolis',
+            '203.0.113.10',
+            'Secret note',
+        ):
+            self.assertNotIn(pii, all_sql)
+
+        self.donation.refresh_from_db()
+        ipn = PayPalIPN.objects.get(txn_id='PRE_SAVE_TXN')
+        self.assertEqual(ipn.payer_email, 'pre_save_txn@scrubbed.local')
+        self.assertIsNone(ipn.ipaddress)
+        self.assertEqual(ipn.query, '')
+        self.assertEqual(self.donation.transactionstate, 'COMPLETED')
+
+        with (
+            self.settings(TRACKER_PAYPAL_SCRUB_IPN_PII=True, PAYPAL_TEST=True),
+            responses.RequestsMock() as rsps,
+            CaptureQueriesContext(connection) as invalid_queries,
+        ):
+            rsps.add(responses.POST, SANDBOX_POSTBACK_ENDPOINT, body='INVALID')
+            invalid_resp = self.client.post(
+                reverse('tracker:paypal-ipn'),
+                data=urlencode(
+                    {
+                        'payment_status': 'Completed',
+                        'mc_gross': '10.00',
+                        'payer_email': 'Invalid.Payer@example.com',
+                        'first_name': 'Mal',
+                        'charset': 'utf-8',
+                        'test_ipn': '1',
+                    }
+                ),
+                content_type='application/x-www-form-urlencoded',
+                REMOTE_ADDR='203.0.113.99',
+            )
+
+        self.assertEqual(invalid_resp.status_code, 200)
+        invalid_sql = '\n'.join(q['sql'] for q in invalid_queries)
+        self.assertNotIn('Invalid.Payer@example.com', invalid_sql)
+        self.assertNotIn('invalid.payer@example.com', invalid_sql)
+        self.assertNotIn('203.0.113.99', invalid_sql)
+        self.assertNotIn('ipn_None', invalid_sql)
+        invalid_ipn = PayPalIPN.objects.exclude(pk=ipn.pk).get()
+        self.assertTrue(invalid_ipn.flag)
+        self.assertRegex(invalid_ipn.payer_email, r'^ipn_[a-f0-9]+@scrubbed\.local$')

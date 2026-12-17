@@ -22,9 +22,9 @@ import Donate from '../components/Donate';
 
 const eventId = 2;
 
-const renderDonate = async () => {
+const renderDonate = async (constants?: Partial<typeof DefaultConstants>) => {
   const rendered = render(
-    <Constants.Provider value={{ ...DefaultConstants, PAYPAL_MAXIMUM_AMOUNT: 1000 }}>
+    <Constants.Provider value={{ ...DefaultConstants, PAYPAL_MAXIMUM_AMOUNT: 1000, ...constants }}>
       <Provider store={store}>
         <StaticRouter location={`/donate/${eventId}`}>
           <Routes>
@@ -92,7 +92,9 @@ const renderDonate = async () => {
 
   await waitForSpinner(rendered);
 
-  await waitFor(() => expect(rendered.findByLabelText('Email Address')).not.toBeNull());
+  if (constants?.COLLECT_DONOR_EMAILS !== false) {
+    await waitFor(() => expect(rendered.findByLabelText('Email Address')).not.toBeNull());
+  }
 
   await waitForSpinner(rendered);
 
@@ -226,6 +228,26 @@ describe('Donate', () => {
       await removeBid('122-custom');
 
       expect(getSubmitButton().disabled).toBe(false);
+    });
+  });
+
+  describe('when COLLECT_DONOR_EMAILS is false', () => {
+    it('hides email fields and submits empty email/opt-out', async () => {
+      const { queryByLabelText, queryByRole, fillField, submitForm } = await renderDonate({
+        COLLECT_DONOR_EMAILS: false,
+      });
+
+      expect(queryByLabelText(/email address/i)).toBeNull();
+      expect(queryByRole('checkbox')).toBeNull();
+
+      await fillField(/amount/i, '10');
+      await submitForm(mock, {
+        amount: 10,
+        requested_email: '',
+        email_optin: false,
+        comment: '',
+        requested_alias: '',
+      });
     });
   });
 });
