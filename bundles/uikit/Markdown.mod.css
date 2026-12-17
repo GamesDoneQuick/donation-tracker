@@ -1,0 +1,11 @@
+.markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.inlineBlock {
+  display: block;
+}
+
+.inlineBlock + .inlineBlock {
+  margin-top: 4px;
+}

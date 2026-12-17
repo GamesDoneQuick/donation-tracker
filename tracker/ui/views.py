@@ -29,9 +29,19 @@ def constants(user=None):
                 'admin:app_list', kwargs={'app_label': 'tracker'}
             )
 
+    donate_form = settings.TRACKER_DONATE_FORM
+    if isinstance(donate_form, dict) and isinstance(
+        donate_form.get('amount_presets'), tuple
+    ):
+        donate_form = {
+            **donate_form,
+            'amount_presets': list(donate_form['amount_presets']),
+        }
+
     return {
         'PRIVACY_POLICY_URL': settings.TRACKER_PRIVACY_POLICY_URL,
         'SWEEPSTAKES_URL': settings.TRACKER_SWEEPSTAKES_URL,
+        'DONATE_FORM': donate_form,
         'ANALYTICS_URL': reverse('tracker:analytics'),
         'APIV2_ROOT': reverse('tracker:api_v2:api-root'),
         'STATIC_URL': settings.STATIC_URL,
