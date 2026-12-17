@@ -11,8 +11,9 @@ import ReadDonations from './pages/ReadDonations';
 import { AppContainer } from './Theming';
 
 import '../../design/generated/system.css';
-import '../../design/generated/fontImports.css';
 import '@faulty/gdq-design/style.css';
+
+import './fonts';
 
 export default function App() {
   const canViewDonationFeeds = usePermission('tracker.view_comments', 'tracker.view_donation', 'tracker.view_bid');
