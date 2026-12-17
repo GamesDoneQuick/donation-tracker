@@ -100,6 +100,33 @@ Default: `''`
 
 Allows you to place a logo asset in the navbar for public facing pages.
 
+#### TRACKER_DONATE_FORM
+
+Type: `dict`
+
+Default: see `DEFAULT_DONATE_FORM_CONFIG` in `tracker/settings.py`
+
+Allows overriding presets, copy, and legal disclaimers on the public React donation form without editing frontend
+source files. Any omitted keys fall back to their upstream defaults.
+
+Supported keys:
+- `amount_presets` (`list[int | float]`): quick-select donation preset buttons (`[25, 50, 75, 100, 250, 500]`).
+- `title` (`str`): main page heading (`'Thank You For Your Donation'`). Set to `''` to hide.
+- `subtitle` (`str`): subtitle under the main heading (`'100% of your donation goes directly to {receiver_name}.'`). Set to `''` to hide.
+- `alias_label` (`str`): alias input label (`'Preferred Name/Alias'`).
+- `alias_hint` (`str`): alias input hint (`'Leave blank to donate anonymously'`). Set to `''` to hide.
+- `amount_hint` (`str`): amount input hint (`'Minimum donation is **{minimum_donation}**  \nMaximum donation is **{maximum_donation}**'`). Set to `''` to hide.
+- `comment_label` (`str`): comment input label (`'Leave a Comment?'`).
+- `comment_hint` (`str`): comment moderation hint. Set to `''` to hide.
+- `incentives_intro` (`str`): introductory text in the Incentives section. Set to `''` to hide.
+- `incentives_disclaimer` (`str`): muted disclaimer rendered above the incentives selector (`''`). Set to `''` to hide.
+- `submit_header` (`str`): heading above the Donate button (`'Donate!'`). Set to `''` to hide.
+- `submit_disclaimer` (`str`): muted disclaimer rendered above the Donate button (`''`). Set to `''` to hide.
+
+All string values support Markdown formatting (rendered via `@uikit/Markdown`) and `{placeholder}` interpolation for
+`{receiver_name}`, `{receiver_short}`, `{event_name}`, `{minimum_donation}`, `{maximum_donation}`, and
+`{privacy_policy_url}`.
+
 #### TRACKER_ENABLE_BROWSABLE_API
 
 Type: `bool`
