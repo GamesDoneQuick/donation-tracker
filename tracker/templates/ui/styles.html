@@ -1,0 +1,2 @@
+{% load static %}
+<% _.forEach(htmlWebpackPlugin.files.css, function(file) { %><link href="{% static '<%- file %>' %}" rel="stylesheet"><% }); %>

@@ -21,6 +21,9 @@ const PROJECT_ROOT = __dirname;
 
 const BUNDLE_TO_TEMPLATE_MAP = {
   admin: PROJECT_ROOT + '/tracker/templates/ui/index.html',
+  base: PROJECT_ROOT + '/tracker/templates/ui/assets.html',
+  fontawesome: PROJECT_ROOT + '/tracker/templates/ui/styles.html',
+  prize_fonts: PROJECT_ROOT + '/tracker/templates/ui/styles.html',
   tracker: PROJECT_ROOT + '/tracker/templates/ui/index.html',
   processing: PROJECT_ROOT + '/tracker/templates/ui/minimal.html',
 };
@@ -48,6 +51,9 @@ module.exports = {
   mode: PROD ? 'production' : 'development',
   entry: {
     admin: './bundles/admin',
+    base: ['./bundles/base/jqueryGlobal.ts', './bundles/base'],
+    fontawesome: './bundles/fontawesome',
+    prize_fonts: './bundles/prize_fonts',
     tracker: './bundles/tracker',
     processing: './bundles/processing',
   },
@@ -95,6 +101,9 @@ module.exports = {
         use: [
           {
             loader: MiniCssExtractPlugin.loader,
+            options: {
+              publicPath: './',
+            },
           },
           {
             loader: 'css-loader',
@@ -111,6 +120,9 @@ module.exports = {
         use: [
           {
             loader: MiniCssExtractPlugin.loader,
+            options: {
+              publicPath: './',
+            },
           },
           {
             loader: 'css-loader',
@@ -126,18 +138,15 @@ module.exports = {
         ],
       },
       {
-        test: /\.(png|jpg|svg)$/,
-        use: ['asset/resource'],
+        test: /\.(png|jpg|gif)$/,
+        type: 'asset/resource',
       },
       {
-        test: /\.woff(2)?(\?v=[0-9]\.[0-9]\.[0-9])?$/,
-        type: 'asset',
-        generator: {
-          mimetype: 'application/font-woff',
-        },
+        test: /\.woff2?$/,
+        type: 'asset/resource',
       },
       {
-        test: /\.(ttf|eot|svg)(\?v=[0-9]\.[0-9]\.[0-9])?$/,
+        test: /\.(ttf|eot|svg)$/,
         type: 'asset/resource',
       },
     ],
