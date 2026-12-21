@@ -18,5 +18,5 @@ msgpack==1.2.4
 responses~=0.26.3
 selenium==4.54.0
 tblib==3.2.2
-tqdm==4.70.1
+tqdm==4.70.2
 unittest-xml-reporting==4.0.0
