@@ -10,9 +10,9 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
-            model_name='donor',
-            name='ineligible',
-            field=models.BooleanField(default=False, help_text='Whether this donor is ineligible for prizes'),
-        ),
+        # migrations.AddField(
+        #     model_name='donor',
+        #     name='ineligible',
+        #     field=models.BooleanField(default=False, help_text='Whether this donor is ineligible for prizes'),
+        # ),
     ]
