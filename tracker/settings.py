@@ -78,6 +78,14 @@ class TrackerSettings(object):
         return getattr(settings, 'TRACKER_PAYPAL_MAXIMUM_AMOUNT', 60000)
 
     @property
+    def TRACKER_PAYPAL_SCRUB_IPN_PII(self):
+        return getattr(settings, 'TRACKER_PAYPAL_SCRUB_IPN_PII', False)
+
+    @property
+    def TRACKER_COLLECT_DONOR_EMAILS(self):
+        return getattr(settings, 'TRACKER_COLLECT_DONOR_EMAILS', True)
+
+    @property
     def TRACKER_REGISTRATION_FROM_EMAIL(self):
         return getattr(
             settings, 'TRACKER_REGISTRATION_FROM_EMAIL', settings.DEFAULT_FROM_EMAIL
@@ -203,6 +211,14 @@ def tracker_settings_checks(app_configs, **kwargs):
             Error(
                 'TRACKER_PAYPAL_MAXIMUM_AMOUNT should be an integer', id='tracker.E112'
             )
+        )
+    if not isinstance(TrackerSettings().TRACKER_PAYPAL_SCRUB_IPN_PII, bool):
+        messages.append(
+            Error('TRACKER_PAYPAL_SCRUB_IPN_PII should be a bool', id='tracker.E119')
+        )
+    if not isinstance(TrackerSettings().TRACKER_COLLECT_DONOR_EMAILS, bool):
+        messages.append(
+            Error('TRACKER_COLLECT_DONOR_EMAILS should be a bool', id='tracker.E120')
         )
     if not isinstance(TrackerSettings().TRACKER_REGISTRATION_FROM_EMAIL, str):
         messages.append(

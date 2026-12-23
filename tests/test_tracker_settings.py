@@ -24,6 +24,8 @@ class TestTrackerSettings(TestCase):
         self.assertEqual(
             settings.TRACKER_VOLUNTEER_REGISTRATION_FROM_EMAIL, 'foo@example.com'
         )
+        self.assertEqual(settings.TRACKER_PAYPAL_SCRUB_IPN_PII, False)
+        self.assertEqual(settings.TRACKER_COLLECT_DONOR_EMAILS, True)
 
     @override_settings(
         HAS_CELERY=True,
@@ -136,3 +138,5 @@ class TestTrackerSettings(TestCase):
             '-tracker.W117', Warning, TRACKER_DEFAULT_PRIZE_COORDINATOR='coordinator'
         )
         self.assert_check('tracker.E117', TRACKER_DEFAULT_PRIZE_COORDINATOR=1)
+        self.assert_check('tracker.E119', TRACKER_PAYPAL_SCRUB_IPN_PII=1)
+        self.assert_check('tracker.E120', TRACKER_COLLECT_DONOR_EMAILS=1)

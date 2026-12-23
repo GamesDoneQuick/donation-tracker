@@ -169,6 +169,37 @@ events are in a currency other than USD, you can do so here. This can also be ov
 that this is a hint, not a hard enforcement, and if the donor or the recipient is not capable of the desired transfer,
 PayPal will give you an error.
 
+#### TRACKER_PAYPAL_SCRUB_IPN_PII
+
+Type: `bool`
+
+Default: `False`
+
+If set to `True`, incoming PayPal IPNs are scrubbed in memory via a `pre_save` signal before any database insert
+occurs (after PayPal postback verification completes), wiping personal data and unused IPN fields (`first_name`,
+`last_name`, `address_*`, `ipaddress`, `query`, `payer_id`, etc.) and replacing `payer_email` with
+`{txn_id}@scrubbed.local`. Raw payer PII never touches the database. It also sets `no_shipping=1` in the outgoing PayPal
+donation form so donors are not prompted to share shipping addresses.
+
+Note: Because PayPal payer identifiers are scrubbed per transaction, enabling `TRACKER_PAYPAL_SCRUB_IPN_PII` causes each
+donation to create its own per-donation `Donor` record instead of linking repeat donations to a single `Donor`.
+
+#### TRACKER_COLLECT_DONOR_EMAILS
+
+Type: `bool`
+
+Default: `True`
+
+Controls whether the donation form and donate API collect donor email addresses and mailing-list opt-in preferences.
+When set to `False`, the email address field and receiver email opt-in checkbox are hidden from the donation form, email
+validation is skipped, and the backend ignores any submitted `requested_email` or `email_optin` values (storing `''` and
+`'OPTOUT'`).
+
+Note: Disabling `TRACKER_COLLECT_DONOR_EMAILS` does not scrub PayPal IPN records on its own (use
+`TRACKER_PAYPAL_SCRUB_IPN_PII` for that). Conversely, enabling `TRACKER_PAYPAL_SCRUB_IPN_PII` with
+`TRACKER_COLLECT_DONOR_EMAILS = False` (or `True`) will still result in per-donation `Donor` records, as donations
+cannot be matched to existing users via PayPal email.
+
 #### TRACKER_REGISTRATION_FROM_EMAIL
 
 Type: `str` (must pass `EmailValidator`)

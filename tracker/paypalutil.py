@@ -2,12 +2,14 @@ import contextlib
 import datetime
 import logging
 import re
+import uuid
 from decimal import Decimal
 from typing import Optional
 
 import post_office
 from django.core.signing import BadSignature, Signer
-from django.db.models.signals import post_save
+from django.db import models
+from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 from paypal.standard.ipn.models import PayPalIPN
 from paypal.standard.ipn.signals import invalid_ipn_received, valid_ipn_received
@@ -22,6 +24,75 @@ logger = logging.getLogger(__name__)
 
 class SpoofedIPNException(Exception):
     pass
+
+
+IPN_SCRUB_WHITELIST = frozenset(
+    {
+        'id',
+        'txn_id',
+        'custom',
+        'payment_status',
+        'mc_gross',
+        'mc_fee',
+        'mc_currency',
+        'business',
+        'receiver_email',
+        'created_at',
+        'payment_date',
+        'pending_reason',
+        'reason_code',
+        'test_ipn',
+        'flag',
+        'flag_info',
+        'payer_email',
+    }
+)
+
+
+@receiver(pre_save, sender=PayPalIPN)
+def scrub_ipn_payload(sender, instance, raw, **kwargs):
+    """
+    Runs in memory before PayPalIPN is inserted or updated in the database so
+    raw payer PII is wiped after PayPal postback verification and never written
+    to persistent storage.
+    """
+    if raw or not settings.TRACKER_PAYPAL_SCRUB_IPN_PII:
+        return
+
+    ipn = instance
+    if ipn.txn_id:
+        safe_id = ipn.txn_id[:100].lower()
+        scrubbed_email = f'{safe_id}@scrubbed.local'
+    elif not ipn._state.adding and re.fullmatch(
+        r'ipn_[a-z0-9]+@scrubbed\.local', ipn.payer_email.lower()
+    ):
+        scrubbed_email = ipn.payer_email.lower()
+    else:
+        fallback = f'ipn_{ipn.pk}' if ipn.pk else f'ipn_{uuid.uuid4().hex[:12]}'
+        scrubbed_email = f'{fallback[:100].lower()}@scrubbed.local'
+
+    for field in ipn._meta.get_fields():
+        if not getattr(field, 'concrete', False) or field.many_to_many:
+            continue
+        if field.name in IPN_SCRUB_WHITELIST:
+            continue
+        if isinstance(field, models.GenericIPAddressField):
+            setattr(ipn, field.name, None if field.null else '')
+        elif isinstance(field, (models.CharField, models.TextField)):
+            setattr(ipn, field.name, '')
+        elif isinstance(
+            field, (models.DecimalField, models.FloatField, models.IntegerField)
+        ):
+            setattr(ipn, field.name, None if field.null else 0)
+        elif isinstance(field, models.BooleanField):
+            setattr(ipn, field.name, None if field.null else False)
+        elif isinstance(
+            field, (models.DateTimeField, models.DateField, models.TimeField)
+        ):
+            if field.null:
+                setattr(ipn, field.name, None)
+
+    ipn.payer_email = scrubbed_email
 
 
 def verify_ipn_recipient_email(ipn, email):
