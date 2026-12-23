@@ -4,6 +4,7 @@ from django.core.checks import CheckMessage, Error, Warning
 from django.test import TestCase, override_settings
 
 from tracker import settings
+from tracker.settings import DEFAULT_DONATE_FORM_CONFIG
 
 
 class TestTrackerSettings(TestCase):
@@ -17,6 +18,7 @@ class TestTrackerSettings(TestCase):
         self.assertEqual(settings.TRACKER_HAS_CELERY, False)
         self.assertEqual(settings.TRACKER_GIANTBOMB_API_KEY, '')
         self.assertEqual(settings.TRACKER_LOGO, '')
+        self.assertEqual(settings.TRACKER_DONATE_FORM, DEFAULT_DONATE_FORM_CONFIG)
         self.assertEqual(settings.TRACKER_PRIVACY_POLICY_URL, '')
         self.assertEqual(settings.TRACKER_SWEEPSTAKES_URL, '')
         self.assertEqual(settings.TOTAL_NONSENSE, 'flibbertygibbit')
@@ -107,6 +109,29 @@ class TestTrackerSettings(TestCase):
         self.assert_check('tracker.E103', TRACKER_SWEEPSTAKES_URL=1)
         self.assert_check('tracker.E104', TRACKER_PAGINATION_LIMIT='foo')
         self.assert_check('tracker.E105', TRACKER_LOGO=1)
+        self.assert_check('tracker.E121', TRACKER_DONATE_FORM='not-a-dict')
+        self.assert_check(
+            'tracker.E121', TRACKER_DONATE_FORM={'amount_presets': ['bad']}
+        )
+        self.assert_check(
+            'tracker.E121', TRACKER_DONATE_FORM={'amount_presets': [True]}
+        )
+        self.assert_check('tracker.E121', TRACKER_DONATE_FORM={'title': 123})
+        self.assert_check(
+            'tracker.W121', Warning, TRACKER_DONATE_FORM={'unknown_key': 'x'}
+        )
+        with override_settings(
+            TRACKER_DONATE_FORM={'amount_presets': [5, 25], 'comment_hint': ''}
+        ):
+            self.assertEqual(
+                settings.TRACKER_DONATE_FORM['amount_presets'],
+                [5, 25],
+            )
+            self.assertEqual(settings.TRACKER_DONATE_FORM['comment_hint'], '')
+            self.assertEqual(
+                settings.TRACKER_DONATE_FORM['title'],
+                DEFAULT_DONATE_FORM_CONFIG['title'],
+            )
         self.assert_check('tracker.E106', TRACKER_ENABLE_BROWSABLE_API=1)
         self.assert_check('tracker.E107', PAYPAL_TEST=1)
         # TODO?: PAYPAL_TEST completely missing

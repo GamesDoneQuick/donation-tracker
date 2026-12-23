@@ -6,6 +6,32 @@ from django.core.files.storage import InvalidStorageError
 from django.core.validators import EmailValidator
 from django.db import OperationalError
 
+DEFAULT_DONATE_FORM_CONFIG = {
+    'amount_presets': [25, 50, 75, 100, 250, 500],
+    'title': 'Thank You For Your Donation',
+    'subtitle': '100% of your donation goes directly to {receiver_name}.',
+    'alias_label': 'Preferred Name/Alias',
+    'alias_hint': 'Leave blank to donate anonymously',
+    'amount_hint': (
+        'Minimum donation is **{minimum_donation}**  \n'
+        'Maximum donation is **{maximum_donation}**'
+    ),
+    'comment_label': 'Leave a Comment?',
+    'comment_hint': (
+        'Please refrain from offensive language or hurtful remarks. '
+        'All donation comments are screened and will be removed from the '
+        'website if deemed unacceptable.'
+    ),
+    'incentives_intro': (
+        'Donation incentives can be used to add bonus runs to the schedule and '
+        'influence choices by runners. Would you like to put your donation '
+        'towards an incentive?'
+    ),
+    'incentives_disclaimer': '',
+    'submit_header': 'Donate!',
+    'submit_disclaimer': '',
+}
+
 
 # noinspection PyPep8Naming
 class TrackerSettings(object):
@@ -47,6 +73,22 @@ class TrackerSettings(object):
     @property
     def TRACKER_LOGO(self):
         return getattr(settings, 'TRACKER_LOGO', '')
+
+    @property
+    def TRACKER_DONATE_FORM(self):
+        custom = getattr(settings, 'TRACKER_DONATE_FORM', None)
+        if custom is None:
+            return {
+                **DEFAULT_DONATE_FORM_CONFIG,
+                'amount_presets': list(DEFAULT_DONATE_FORM_CONFIG['amount_presets']),
+            }
+        if not isinstance(custom, dict):
+            return custom
+        return {
+            **DEFAULT_DONATE_FORM_CONFIG,
+            'amount_presets': list(DEFAULT_DONATE_FORM_CONFIG['amount_presets']),
+            **custom,
+        }
 
     @property
     def TRACKER_ENABLE_BROWSABLE_API(self):
@@ -161,6 +203,39 @@ def tracker_settings_checks(app_configs, **kwargs):
         )
     if not isinstance(TrackerSettings().TRACKER_LOGO, str):
         messages.append(Error('TRACKER_LOGO should be a string', id='tracker.E105'))
+    donate_form = TrackerSettings().TRACKER_DONATE_FORM
+    if not isinstance(donate_form, dict):
+        messages.append(
+            Error('TRACKER_DONATE_FORM should be a dict', id='tracker.E121')
+        )
+    else:
+        for key in donate_form:
+            if key not in DEFAULT_DONATE_FORM_CONFIG:
+                messages.append(
+                    Warning(
+                        f'Unknown key `{key}` in TRACKER_DONATE_FORM',
+                        id='tracker.W121',
+                    )
+                )
+        presets = donate_form.get('amount_presets')
+        if not isinstance(presets, (list, tuple)) or any(
+            not isinstance(p, (int, float)) or isinstance(p, bool) or p <= 0
+            for p in presets
+        ):
+            messages.append(
+                Error(
+                    'TRACKER_DONATE_FORM["amount_presets"] should be a list of positive numbers',
+                    id='tracker.E121',
+                )
+            )
+        for key in DEFAULT_DONATE_FORM_CONFIG:
+            if key != 'amount_presets' and not isinstance(donate_form.get(key), str):
+                messages.append(
+                    Error(
+                        f'TRACKER_DONATE_FORM[{key!r}] should be a string',
+                        id='tracker.E121',
+                    )
+                )
     # TODO: validate logo URL works?
     if not isinstance(TrackerSettings().TRACKER_ENABLE_BROWSABLE_API, bool):
         messages.append(
