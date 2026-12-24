@@ -239,6 +239,7 @@ class EventAdmin(RelatedUserMixin, CustomModelAdmin):
                     'view_donation',
                     'view_comments',
                     # donation groups
+                    'change_donationgroup',
                     'add_donationgroup',
                     'delete_donationgroup',
                     # bid assignment
@@ -277,6 +278,7 @@ class EventAdmin(RelatedUserMixin, CustomModelAdmin):
                     'view_pending_donation',
                     'send_to_reader',
                     # donation groups
+                    'change_donationgroup',
                     'add_donationgroup',
                     'delete_donationgroup',
                     # needed for 'Start Run'
