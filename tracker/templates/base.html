@@ -117,16 +117,22 @@
 </div>
 {% block login %}{% endblock %}
 {% block credits %}
-
+  {% if settings.TRACKER_SHOW_CREDITS or settings.TRACKER_FOOTER_LINKS %}
     <div class="container-fluid text-center" style="margin-bottom:30px;">
-      {% blocktrans  %}
-        Running on Django with Python
-      {% endblocktrans %}{% if settings.TRACKER_CONTRIBUTORS_URL %}
-      <br/>
-      <a href="{{ settings.TRACKER_CONTRIBUTORS_URL }}">Contributors</a>
+      {% if settings.TRACKER_SHOW_CREDITS %}
+        {% blocktrans  %}
+          Running on Django with Python
+        {% endblocktrans %}{% if settings.TRACKER_CONTRIBUTORS_URL %}
+        <br/>
+        <a href="{{ settings.TRACKER_CONTRIBUTORS_URL }}">Contributors</a>
+        {% endif %}
+      {% endif %}
+      {% if settings.TRACKER_FOOTER_LINKS %}
+        {% if settings.TRACKER_SHOW_CREDITS %}<br/>{% endif %}
+        {% for label, url in settings.TRACKER_FOOTER_LINKS %}{% if not forloop.first %} &middot; {% endif %}<a href="{{ url }}">{{ label }}</a>{% endfor %}
       {% endif %}
     </div>
-
+  {% endif %}
 {% endblock %}
 {% block bodyend %}
 {% endblock %}

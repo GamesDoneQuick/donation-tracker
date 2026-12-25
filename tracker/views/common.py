@@ -11,6 +11,7 @@ from django.utils.cache import patch_cache_control
 import tracker.models
 import tracker.viewutil as viewutil
 from tracker import settings
+from tracker.settings import get_footer_links
 
 
 def dv():
@@ -41,6 +42,16 @@ def fixorder(queryset, orderdict, sort, order):
     return queryset
 
 
+def template_settings():
+    return {
+        'TRACKER_SWEEPSTAKES_URL': settings.TRACKER_SWEEPSTAKES_URL,
+        'TRACKER_LOGO': settings.TRACKER_LOGO,
+        'TRACKER_CONTRIBUTORS_URL': settings.TRACKER_CONTRIBUTORS_URL,
+        'TRACKER_SHOW_CREDITS': settings.TRACKER_SHOW_CREDITS,
+        'TRACKER_FOOTER_LINKS': get_footer_links(),
+    }
+
+
 def tracker_context(request, qdict=None):
     language = translation.get_language_from_request(request)
     translation.activate(language)
@@ -50,11 +61,7 @@ def tracker_context(request, qdict=None):
         {
             'user': request.user,
             'events': tracker.models.Event.objects.all(),
-            'settings': {
-                'TRACKER_SWEEPSTAKES_URL': settings.TRACKER_SWEEPSTAKES_URL,
-                'TRACKER_LOGO': settings.TRACKER_LOGO,
-                'TRACKER_CONTRIBUTORS_URL': settings.TRACKER_CONTRIBUTORS_URL,
-            },
+            'settings': template_settings(),
         }
     )
     qdict.setdefault('event', viewutil.get_event(None))

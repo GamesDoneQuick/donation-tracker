@@ -70,7 +70,8 @@ Type: `str`
 
 Default: `''`
 
-If present, shown on the Donation page. You should probably have one of these, but this README is not legal advice.
+If present, shown on the Donation page, and displayed as a `Privacy Policy` link in the common template footer unless
+`TRACKER_FOOTER_LINKS` is configured. You should probably have one of these, but this README is not legal advice.
 
 #### TRACKER_SWEEPSTAKES_URL (deprecated alias: SWEEPSTAKES_URL)
 
@@ -118,8 +119,32 @@ Type: `str`
 
 Default: `'https://github.com/GamesDoneQuick/donation-tracker/graphs/contributors'`
 
-If set, will display this link in the common template footer. If you want to hide the link you can set it to a blank
-string.
+If set, will display this link in the common template footer (when `TRACKER_SHOW_CREDITS` is enabled). If you want to
+hide the link you can set it to a blank string.
+
+#### TRACKER_SHOW_CREDITS
+
+Type: `bool`
+
+Default: `True`
+
+Controls whether the upstream framework credits (`Running on Django with Python`) and `TRACKER_CONTRIBUTORS_URL` link are
+displayed in the common template footer. Set to `False` to hide both.
+
+#### TRACKER_FOOTER_LINKS
+
+Type: `list[tuple[str, str]]`
+
+Default: `[]` (unset in Django settings)
+
+Allows specifying custom `(label, url)` pairs to render in the common template footer (for example,
+`[('Impressum', 'https://example.com/imprint'), ('Privacy Policy', 'https://example.com/privacy')]`).
+
+Note: For the template footer, `TRACKER_FOOTER_LINKS` and `TRACKER_PRIVACY_POLICY_URL` work as an either/or setting. If
+`TRACKER_FOOTER_LINKS` is not set in your Django settings and `TRACKER_PRIVACY_POLICY_URL` is set, the footer displays a
+`Privacy Policy` link pointing to `TRACKER_PRIVACY_POLICY_URL`. Once `TRACKER_FOOTER_LINKS` is defined (including `[]`),
+it replaces the footer link list instead of duplicating `TRACKER_PRIVACY_POLICY_URL` (while `TRACKER_PRIVACY_POLICY_URL`
+continues to apply to the donation form).
 
 #### TRACKER_PAYPAL_MAX_DONATE_AGE
 
