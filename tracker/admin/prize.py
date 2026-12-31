@@ -230,6 +230,8 @@ class PrizeAdmin(EventArchivedMixin, RelatedUserMixin, CustomModelAdmin):
                     'imagefile',
                     'event',
                     'requiresshipping',
+                    'original_handler',
+                    'original_handler_email',
                     'handler',
                     'handler_email',
                     'key_code',
@@ -282,7 +284,12 @@ class PrizeAdmin(EventArchivedMixin, RelatedUserMixin, CustomModelAdmin):
         'tags__name',
     )
     inlines = [PrizeWinnerInline]
-    readonly_fields = ('handler_email', 'lifecycle')
+    readonly_fields = (
+        'original_handler',
+        'original_handler_email',
+        'handler_email',
+        'lifecycle',
+    )
 
     def get_queryset(self, request):
         queryset = super().get_queryset(request)
@@ -295,6 +302,7 @@ class PrizeAdmin(EventArchivedMixin, RelatedUserMixin, CustomModelAdmin):
             'event',
             'startrun',
             'endrun',
+            'original_handler',
             'handler',
         )
 
@@ -309,6 +317,9 @@ class PrizeAdmin(EventArchivedMixin, RelatedUserMixin, CustomModelAdmin):
     @admin.display(description='End Draw Time')
     def _end_draw_time(self, obj):
         return obj.end_draw_time(obj.event.speedrun_set.all())
+
+    def original_handler_email(self, obj):
+        return obj.original_handler and obj.original_handler.email
 
     def handler_email(self, obj):
         return obj.handler.email
