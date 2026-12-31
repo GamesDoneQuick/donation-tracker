@@ -579,6 +579,7 @@ def prize_detail(request, pk):
             games = SpeedRun.objects.filter(
                 order__gte=prize.startrun.order,
                 order__lte=prize.endrun.order,
+                event=prize.event_id,
             )
 
         return views_common.tracker_response(

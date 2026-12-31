@@ -281,13 +281,17 @@ class PrizeSubmissionForm(forms.Form):
             estimatedvalue=self.cleaned_data['estimatedvalue'],
             minimumbid=5,
             image=self.cleaned_data['imageurl'],
+            original_handler=handler,
             handler=handler,
             provider=self.cleaned_data['provider'],
             creator=self.cleaned_data['creatorname'],
             creatoremail=self.cleaned_data['creatoremail'],
             creatorwebsite=self.cleaned_data['creatorwebsite'],
         )
-        prize.clean()
+        try:
+            prize.full_clean()
+        except ValidationError as exc:
+            raise ValueError('prize was not clean') from exc
         prize.save()
         return prize
 

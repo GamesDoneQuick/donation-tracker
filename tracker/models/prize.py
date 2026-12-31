@@ -397,6 +397,14 @@ class Prize(models.Model):
         blank=True,
         help_text='Name of the person who provided the prize to the event',
     )
+    original_handler = models.ForeignKey(
+        USER_MODEL_NAME,
+        null=True,
+        editable=False,
+        help_text='Original user account that submitted the prize',
+        on_delete=models.PROTECT,
+        related_name='original_handler_prize_set',
+    )
     handler = models.ForeignKey(
         USER_MODEL_NAME,
         null=True,

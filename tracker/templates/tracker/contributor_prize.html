@@ -71,6 +71,10 @@
 
 {% if pending_claims %}
   <p>There {{ pending_claims|pluralize:"is,are" }} {{ pending_claims.count }} {% if formset %}{{ pending_claims|pluralize:"an ," }}additional {% endif %}pending winner{{ pending_claims|pluralize:"s" }} for this prize.</p>
+{% elif shipped_claims %}
+  {% for claim in shipped_claims %}
+    <p>Claim for {{ claim.winner }} is marked as shipped. If this is an error, please contact the prize coordinator.</p>
+  {% endfor %}
 {% elif not formset %}
   <p>There are currently no winners for this prize.</p>
 {% endif %}

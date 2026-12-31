@@ -6,52 +6,52 @@
 
 {% block content %}
 
-<h3>Self Service Options</h3>
+  <h3>Self Service Options</h3>
 
-{% for event, info in event_list %}
+  {% for event, info in event_list %}
 
-  {% if forloop.first %}
-    <small>(Click an event to expand/contract)</small>
-  {% endif %}
+    {% if forloop.first %}
+      <small>(Click an event to expand/contract)</small>
+    {% endif %}
 
-  <h5><a data-toggle="collapse" href="#{{ event.short }}_div">{{ event.name }} {% if event.archived %}(past
-    event){% endif %}</a></h5>
-  <div id="{{ event.short }}_div" class="collapse{% if not event.archived %} in{% endif %}">
-    <ul>
-      {% if info.submission %}
-        <li><a href="{% url 'tracker:submit_prize' event=event.id %}">Submit prize for {{ event.name }}</a></li>
-      {% endif %}
-
-      {% for prize in info.prizes %}
-        {% if forloop.first %}
-          <li> Prizes you've submitted:
-          <ul>
+    <h5><a data-toggle="collapse" href="#{{ event.short }}_div">{{ event.name }} {% if event.archived %}(past
+      event){% endif %}</a></h5>
+    <div id="{{ event.short }}_div" class="collapse{% if not event.archived %} in{% endif %}">
+      <ul>
+        {% if info.submission %}
+          <li><a href="{% url 'tracker:submit_prize' event=event.id %}">Submit prize for {{ event.name }}</a></li>
         {% endif %}
-      <li><a href="{% url 'tracker:user_prize' prize=prize.id %}">{{ prize.name }}</a>
-        {% if prize.state == 'PENDING' %}
-          <small>(pending confirmation)</small>
-        {% elif prize.state == 'DENIED' %}
-          <small style="color:red">(Not Accepted)</small>
-        {% elif prize.is_pending_shipping > 0 %}
-          <small>(needs shipping)</small>
-        {% elif prize.get_pending_claims %}
-          <small>(pending claims)</small>
-        {% elif prize.is_fully_shipped %}
-          <small>(shipping complete)</small>
-        {% endif %}
-      </li>
-      {% if forloop.last %}
-        </ul>
+
+        {% for prize in info.prizes %}
+          {% if forloop.first %}
+            <li> Prizes you've submitted:
+            <ul>
+          {% endif %}
+        <li><a href="{% url 'tracker:user_prize' prize=prize.id %}">{{ prize.name }}</a>
+          {% if prize.state == 'PENDING' %}
+            <small>(pending confirmation)</small>
+          {% elif prize.state == 'DENIED' %}
+            <small style="color:red">(Not Accepted)</small>
+          {% elif prize.is_pending_shipping > 0 %}
+            <small>(needs shipping)</small>
+          {% elif prize.get_pending_claims %}
+            <small>(pending claims)</small>
+          {% elif prize.is_fully_shipped %}
+            <small>(shipping complete)</small>
+          {% endif %}
         </li>
-      {% endif %}
-      {% endfor %}
+        {% if forloop.last %}
+          </ul>
+          </li>
+        {% endif %}
+        {% endfor %}
 
-    </ul>
-  </div>
-{% endfor %}
+      </ul>
+    </div>
+  {% endfor %}
 
-<br/>
-<a href="{% url 'tracker:logout_form' %}">Log Out</a>
-<br/>
+  <br/>
+  <a href="{% url 'tracker:logout_form' %}">Log Out</a>
+  <br/>
 
 {% endblock %}

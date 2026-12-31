@@ -3,6 +3,7 @@ from collections import defaultdict
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404
 
 import tracker.forms as forms
@@ -25,8 +26,12 @@ def user_index(request):
     for futureEvent in models.Event.objects.future():
         events[futureEvent]['submission'] = futureEvent
 
-    for prize in models.Prize.objects.filter(handler=request.user).select_related(
-        'event'
+    for prize in (
+        models.Prize.objects.filter(
+            Q(handler=request.user) | Q(original_handler=request.user)
+        )
+        .select_related('event')
+        .prefetch_related('claims')
     ):
         events[prize.event]['prizes'].append(prize)
 
@@ -49,23 +54,41 @@ def find_saved_form(data, count, prefix):
 @login_required
 def user_prize(request, prize):
     try:
-        prize = models.Prize.objects.prefetch_related('claims').get(pk=prize)
+        prize = (
+            models.Prize.objects.prefetch_related('claims')
+            .select_related(
+                'original_handler', 'handler', 'event', 'event__prizecoordinator'
+            )
+            .get(pk=prize)
+        )
     except ObjectDoesNotExist:
         raise Http404
     if (
-        request.user != prize.handler
+        request.user != prize.original_handler
+        and request.user != prize.handler
         and request.user != prize.event.prizecoordinator
         and not request.user.is_superuser
     ):
         raise Http404
-    accepted_claims = prize.get_accepted_claims()
-    pending_claims = prize.get_pending_claims()
-    if accepted_claims:
+    needs_shipping = []
+    pending_claims = []
+    shipped_claims = [c for c in prize.claims.all() if c.shippingstate == 'SHIPPED']
+    if (
+        request.user in [prize.handler, prize.event.prizecoordinator]
+        and not prize.event.archived
+    ):
+        needs_shipping = [
+            c for c in prize.get_accepted_claims() if c.shippingstate == 'PENDING'
+        ]
+        pending_claims = prize.get_pending_claims()
+
+    if needs_shipping:
         formset = forms.PrizeShippingFormSet(
             prefix='prize_shipping',
             queryset=models.PrizeClaim.objects.filter(
-                id__in=(c.id for c in accepted_claims)
-            ).select_related('winner'),
+                id__in=(c.id for c in needs_shipping),
+                prize__event__archived=False,
+            ).select_related('prize', 'winner', 'winner__addresscountry'),
             data=request.POST if request.method == 'POST' else None,
         )
         formset.extra = 0
@@ -77,7 +100,12 @@ def user_prize(request, prize):
     return views_common.tracker_response(
         request,
         'tracker/contributor_prize.html',
-        {'prize': prize, 'formset': formset, 'pending_claims': pending_claims},
+        {
+            'prize': prize,
+            'formset': formset,
+            'pending_claims': pending_claims,
+            'shipped_claims': shipped_claims,
+        },
     )
 
 
