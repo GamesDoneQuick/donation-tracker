@@ -139,4 +139,6 @@ class TestTrackerSettings(TestCase):
         )
         self.assert_check('tracker.E117', TRACKER_DEFAULT_PRIZE_COORDINATOR=1)
         self.assert_check('tracker.E119', TRACKER_PAYPAL_SCRUB_IPN_PII=1)
+        self.assert_check('-tracker.W119', Warning, TRACKER_PAYPAL_SCRUB_IPN_PII=False)
+        self.assert_check('tracker.W119', Warning, TRACKER_PAYPAL_SCRUB_IPN_PII=True)
         self.assert_check('tracker.E120', TRACKER_COLLECT_DONOR_EMAILS=1)

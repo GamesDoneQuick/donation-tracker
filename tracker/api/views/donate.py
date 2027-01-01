@@ -3,6 +3,7 @@ import logging
 import secrets
 import time
 from collections import defaultdict
+from collections.abc import Mapping
 from decimal import Decimal
 from functools import reduce
 from itertools import pairwise
@@ -194,8 +195,13 @@ class NewDonationSerializer(EnsureSerializableMixin, Serializer):
         return fields
 
     def to_internal_value(self, data):
-        if isinstance(data.get('amount'), float):
-            data['amount'] = _trim(data['amount'])
+        if isinstance(data, Mapping):
+            if not settings.TRACKER_COLLECT_DONOR_EMAILS:
+                data = data.copy()
+                data['email_optin'] = False
+                data['requested_email'] = ''
+            if isinstance(data.get('amount'), float):
+                data['amount'] = _trim(data['amount'])
         return super().to_internal_value(data)
 
     def validate(self, attrs):

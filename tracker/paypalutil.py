@@ -26,10 +26,14 @@ class SpoofedIPNException(Exception):
     pass
 
 
+SCRUBBED_EMAIL_DOMAIN = 'scrubbed.local'
 IPN_SCRUB_WHITELIST = frozenset(
     {
         'id',
         'txn_id',
+        'parent_txn_id',
+        'txn_type',
+        'payment_type',
         'custom',
         'payment_status',
         'mc_gross',
@@ -38,12 +42,14 @@ IPN_SCRUB_WHITELIST = frozenset(
         'business',
         'receiver_email',
         'created_at',
+        'updated_at',
         'payment_date',
         'pending_reason',
         'reason_code',
         'test_ipn',
         'flag',
         'flag_info',
+        'response',
         'payer_email',
     }
 )
@@ -60,16 +66,17 @@ def scrub_ipn_payload(sender, instance, raw, **kwargs):
         return
 
     ipn = instance
-    if ipn.txn_id:
-        safe_id = ipn.txn_id[:100].lower()
-        scrubbed_email = f'{safe_id}@scrubbed.local'
+    safe_id = re.sub(r'[^a-z0-9_-]', '', (ipn.txn_id or '').lower())[:100]
+    existing_email = (ipn.payer_email or '').lower()
+    if safe_id:
+        scrubbed_email = f'{safe_id}@{SCRUBBED_EMAIL_DOMAIN}'
     elif not ipn._state.adding and re.fullmatch(
-        r'ipn_[a-z0-9]+@scrubbed\.local', ipn.payer_email.lower()
+        rf'ipn_[a-z0-9]+@{re.escape(SCRUBBED_EMAIL_DOMAIN)}', existing_email
     ):
-        scrubbed_email = ipn.payer_email.lower()
+        scrubbed_email = existing_email
     else:
         fallback = f'ipn_{ipn.pk}' if ipn.pk else f'ipn_{uuid.uuid4().hex[:12]}'
-        scrubbed_email = f'{fallback[:100].lower()}@scrubbed.local'
+        scrubbed_email = f'{fallback[:100].lower()}@{SCRUBBED_EMAIL_DOMAIN}'
 
     for field in ipn._meta.get_fields():
         if not getattr(field, 'concrete', False) or field.many_to_many:
@@ -392,7 +399,10 @@ def initialize_paypal_donation(sender, **kwargs):
     donation.save()
 
     if donation.transactionstate == 'COMPLETED':
-        if donation.event.donationemailtemplate is not None:
+        if (
+            donation.event.donationemailtemplate is not None
+            and not donation.donor.email.endswith(f'@{SCRUBBED_EMAIL_DOMAIN}')
+        ):
             formatContext = {
                 'donation': donation,
                 'donor': donation.donor,
@@ -412,7 +422,10 @@ def initialize_paypal_donation(sender, **kwargs):
         _track_donation_completed(donation)
     elif donation.transactionstate == 'PENDING':
         reasonExplanation, ourFault = _get_pending_reason_details(ipn.pending_reason)
-        if donation.event.pendingdonationemailtemplate:
+        if (
+            donation.event.pendingdonationemailtemplate
+            and not donation.donor.email.endswith(f'@{SCRUBBED_EMAIL_DOMAIN}')
+        ):
             formatContext = {
                 'event': donation.event,
                 'donation': donation,

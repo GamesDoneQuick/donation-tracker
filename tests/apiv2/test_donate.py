@@ -1,7 +1,8 @@
 from decimal import Decimal
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth.models import Permission
-from django.core.signing import Signer
+from django.core.signing import Signer, TimestampSigner
 
 from tests import randgen
 from tests.util import APITestCase
@@ -411,9 +412,14 @@ class TestDonate(APITestCase):
             submitted_email_payload = {
                 **base_payload,
                 'email_optin': True,
-                'requested_email': 'ignored@example.com',
+                'requested_email': 'not-a-valid-email',
             }
             response2 = self.post_new(data=submitted_email_payload, model_name='donate')
+            signed_q = parse_qs(urlsplit(response2['confirm_url']).query)['q'][0]
+            signed_data = TimestampSigner(salt='127.0.0.1').unsign_object(signed_q)
+            self.assertEqual(signed_data['requested_email'], '')
+            self.assertFalse(signed_data['email_optin'])
+
             self.client.post(response2['confirm_url'])
             donation2 = models.Donation.objects.order_by('-id').first()
             self.assertNotEqual(donation2.id, donation.id)

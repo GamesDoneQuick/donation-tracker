@@ -1,6 +1,7 @@
 from unittest import mock
 from urllib.parse import urlencode
 
+import post_office.models
 import responses
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -289,6 +290,10 @@ class TestIPNProcessing(APITestCase):
                 self.donation,
                 'Real.Payer@example.com',
                 txn_id='TXN1',
+                parent_txn_id='ORIGTXN',
+                txn_type='web_accept',
+                payment_type='instant',
+                response='VERIFIED',
                 first_name='Jesse',
                 last_name='Doe',
                 payer_id='PAYER123',
@@ -305,6 +310,10 @@ class TestIPNProcessing(APITestCase):
             self.donation.refresh_from_db()
 
             self.assertEqual(ipn.payer_email, 'txn1@scrubbed.local')
+            self.assertEqual(ipn.parent_txn_id, 'ORIGTXN')
+            self.assertEqual(ipn.txn_type, 'web_accept')
+            self.assertEqual(ipn.payment_type, 'instant')
+            self.assertEqual(ipn.response, 'VERIFIED')
             self.assertEqual(ipn.first_name, '')
             self.assertEqual(ipn.last_name, '')
             self.assertEqual(ipn.payer_id, '')
@@ -481,3 +490,66 @@ class TestIPNProcessing(APITestCase):
         invalid_ipn = PayPalIPN.objects.exclude(pk=ipn.pk).get()
         self.assertTrue(invalid_ipn.flag)
         self.assertRegex(invalid_ipn.payer_email, r'^ipn_[a-f0-9]+@scrubbed\.local$')
+
+    def test_scrub_ipn_pii_sanitizes_txn_id_and_skips_placeholder_autoreplies(
+        self, task
+    ):
+        template = post_office.models.EmailTemplate.objects.create(
+            name='donation_receipt',
+            subject='Thank you',
+            content='Amount: {{ donation.amount }}',
+        )
+        self.event.donationemailsender = 'donations@example.com'
+        self.event.donationemailtemplate = template
+        self.event.pendingdonationemailtemplate = template
+        self.event.save()
+
+        with self.settings(TRACKER_PAYPAL_SCRUB_IPN_PII=True):
+            ipn = create_ipn(
+                self.donation,
+                'Real.Payer@example.com',
+                txn_id='BAD TXN@evil!',
+            )
+            ipn.refresh_from_db()
+            self.assertEqual(ipn.payer_email, 'badtxnevil@scrubbed.local')
+            self.assertEqual(post_office.models.Email.objects.count(), 0)
+
+            pending_donation = models.Donation.objects.create(
+                event=self.event,
+                amount=10,
+                domain='PAYPAL',
+                transactionstate='PENDING',
+            )
+            pending_ipn = create_ipn(
+                pending_donation,
+                'Pending.Payer@example.com',
+                txn_id='@@@',
+                payment_status='Pending',
+                pending_reason='echeck',
+            )
+            pending_ipn.refresh_from_db()
+            self.assertRegex(
+                pending_ipn.payer_email, r'^ipn_[a-f0-9]+@scrubbed\.local$'
+            )
+            self.assertEqual(post_office.models.Email.objects.count(), 0)
+
+            opted_donation = models.Donation.objects.create(
+                event=self.event,
+                amount=10,
+                domain='PAYPAL',
+                transactionstate='PENDING',
+                requestedemail='real@example.com',
+            )
+            # Use a Pending IPN here to avoid the pre-existing missing
+            # viewutil.get_donation_prize_info call on the COMPLETED email path.
+            create_ipn(
+                opted_donation,
+                'Real.Payer@example.com',
+                txn_id='TXN_WITH_EMAIL',
+                payment_status='Pending',
+                pending_reason='echeck',
+            )
+            self.assertEqual(
+                list(post_office.models.Email.objects.values_list('to', flat=True)),
+                [['real@example.com']],
+            )

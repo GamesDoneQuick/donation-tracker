@@ -175,14 +175,28 @@ Type: `bool`
 
 Default: `False`
 
-If set to `True`, incoming PayPal IPNs are scrubbed in memory via a `pre_save` signal before any database insert
-occurs (after PayPal postback verification completes), wiping personal data and unused IPN fields (`first_name`,
-`last_name`, `address_*`, `ipaddress`, `query`, `payer_id`, etc.) and replacing `payer_email` with
-`{txn_id}@scrubbed.local`. Raw payer PII never touches the database. It also sets `no_shipping=1` in the outgoing PayPal
-donation form so donors are not prompted to share shipping addresses.
+**DO NOT ENABLE THIS SETTING IF YOUR ORGANIZATION IS SUBJECT TO GEOGRAPHIC DONATION REPORTING** (such as US
+state charitable solicitation or professional fundraiser reporting requirements), **RUNS PHYSICAL PRIZE GIVEAWAYS**, or
+**RELIES ON LINKING REPEAT DONATIONS TO A SINGLE DONOR RECORD** (including Donor level flags such as prize
+ineligibility). This setting irreversibly wipes data before database storage, and also sends
+`no_shipping=1` to PayPal so donors are not prompted for a shipping address, making it much harder (or unavailable for
+shipping addresses) to reconstruct donor state/address data from PayPal's own records later. Enabling this setting emits
+a Django system check warning (`tracker.W119`) that can be acknowledged via `SILENCED_SYSTEM_CHECKS`.
 
-Note: Because PayPal payer identifiers are scrubbed per transaction, enabling `TRACKER_PAYPAL_SCRUB_IPN_PII` causes each
-donation to create its own per-donation `Donor` record instead of linking repeat donations to a single `Donor`.
+This README is not legal advice; verify your local reporting and compliance obligations before enabling this setting.
+
+Intended for deployments operating under strict data minimization rules (such as GDPR in the EU) where donations go
+directly to the recipient charity's PayPal account, no physical prizes are offered, and storing donor names, addresses,
+IP addresses, and PayPal emails in the tracker database is unnecessary or prohibited.
+
+If set to `True`, incoming PayPal IPNs are scrubbed in memory after PayPal postback verification, but before any
+database insert occurs, wiping personal data and non-essential IPN fields and replacing `payer_email`. Financial and
+reconciliation fields are preserved so transactions, refunds, and disputes can still be reconciled against
+PayPal. Payer PII never touches the database, and donation autoreply emails are skipped whenever a donor's only
+stored email is a `@scrubbed.local` placeholder.
+
+Because PayPal payer identifiers are scrubbed per transaction, enabling `TRACKER_PAYPAL_SCRUB_IPN_PII` causes each
+donation to create its own per donation `Donor` record instead of linking repeat donations to a single `Donor`.
 
 #### TRACKER_COLLECT_DONOR_EMAILS
 
@@ -192,13 +206,13 @@ Default: `True`
 
 Controls whether the donation form and donate API collect donor email addresses and mailing-list opt-in preferences.
 When set to `False`, the email address field and receiver email opt-in checkbox are hidden from the donation form, email
-validation is skipped, and the backend ignores any submitted `requested_email` or `email_optin` values (storing `''` and
-`'OPTOUT'`).
+validation is skipped, and the backend ignores any submitted `requested_email` or `email_optin` values before signing
+or storing the donation (storing `''` and `'OPTOUT'`).
 
-Note: Disabling `TRACKER_COLLECT_DONOR_EMAILS` does not scrub PayPal IPN records on its own (use
-`TRACKER_PAYPAL_SCRUB_IPN_PII` for that). Conversely, enabling `TRACKER_PAYPAL_SCRUB_IPN_PII` with
-`TRACKER_COLLECT_DONOR_EMAILS = False` (or `True`) will still result in per-donation `Donor` records, as donations
-cannot be matched to existing users via PayPal email.
+Disabling `TRACKER_COLLECT_DONOR_EMAILS` does not scrub PayPal IPN records on its own (use
+`TRACKER_PAYPAL_SCRUB_IPN_PII` for that). When both `TRACKER_COLLECT_DONOR_EMAILS = False` and
+`TRACKER_PAYPAL_SCRUB_IPN_PII = True` are set, the tracker retains no donor contact information at all, so this
+combination should only be used when the tracker is not needed to contact prize winners or send donation emails.
 
 #### TRACKER_REGISTRATION_FROM_EMAIL
 

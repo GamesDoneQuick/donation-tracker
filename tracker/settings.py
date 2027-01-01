@@ -216,6 +216,17 @@ def tracker_settings_checks(app_configs, **kwargs):
         messages.append(
             Error('TRACKER_PAYPAL_SCRUB_IPN_PII should be a bool', id='tracker.E119')
         )
+    elif TrackerSettings().TRACKER_PAYPAL_SCRUB_IPN_PII:
+        messages.append(
+            Warning(
+                'TRACKER_PAYPAL_SCRUB_IPN_PII is enabled. Incoming PayPal IPN payer and address/state fields '
+                'will be irreversibly scrubbed before database storage, no_shipping=1 will be sent to PayPal, '
+                'and repeat donations will not be linked to the same Donor. Do not enable this if your '
+                'organization has geographic/state donation reporting obligations or runs prizes. If this is '
+                'intentional, you may safely silence this warning. See the SILENCED_SYSTEM_CHECKS setting.',
+                id='tracker.W119',
+            )
+        )
     if not isinstance(TrackerSettings().TRACKER_COLLECT_DONOR_EMAILS, bool):
         messages.append(
             Error('TRACKER_COLLECT_DONOR_EMAILS should be a bool', id='tracker.E120')
