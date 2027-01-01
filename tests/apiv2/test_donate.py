@@ -1,7 +1,8 @@
 from decimal import Decimal
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth.models import Permission
-from django.core.signing import Signer
+from django.core.signing import Signer, TimestampSigner
 
 from tests import randgen
 from tests.util import APITestCase
@@ -355,6 +356,7 @@ class TestDonate(APITestCase):
                 salt=str(donation.amount.quantize(Decimal('0.00')))
             ).unsign_object(form_data['custom'].split(':', maxsplit=2)[2])
             self.assertEqual(custom['id'], donation.id)
+            self.assertEqual(form_data['no_shipping'], 0)
 
         with self.subTest('create local'), self.saveSnapshot():
             response = self.post_new(
@@ -386,3 +388,47 @@ class TestDonate(APITestCase):
             )
             donation = models.Donation.objects.get(id=response['id'])
             self.assertV2ModelPresent(DonationSerializer(donation).data, response)
+
+    def test_donate_privacy_options(self):
+        base_payload = {
+            'amount': 10,
+            'event': self.event.id,
+            'bids': [],
+            'comment': 'Hello',
+            'requested_alias': 'Donor',
+            'domain': 'PAYPAL',
+        }
+
+        with self.settings(
+            TRACKER_PAYPAL_SCRUB_IPN_PII=True, TRACKER_COLLECT_DONOR_EMAILS=False
+        ):
+            response = self.post_new(data=base_payload, model_name='donate')
+            confirm_resp = self.client.post(response['confirm_url'])
+            donation = models.Donation.objects.order_by('-id').first()
+            self.assertEqual(donation.requestedemail, '')
+            self.assertEqual(donation.requestedsolicitemail, 'OPTOUT')
+            self.assertEqual(confirm_resp.context['form'].initial['no_shipping'], 1)
+
+            submitted_email_payload = {
+                **base_payload,
+                'email_optin': True,
+                'requested_email': 'not-a-valid-email',
+            }
+            response2 = self.post_new(data=submitted_email_payload, model_name='donate')
+            signed_q = parse_qs(urlsplit(response2['confirm_url']).query)['q'][0]
+            signed_data = TimestampSigner(salt='127.0.0.1').unsign_object(signed_q)
+            self.assertEqual(signed_data['requested_email'], '')
+            self.assertFalse(signed_data['email_optin'])
+
+            self.client.post(response2['confirm_url'])
+            donation2 = models.Donation.objects.order_by('-id').first()
+            self.assertNotEqual(donation2.id, donation.id)
+            self.assertEqual(donation2.requestedemail, '')
+            self.assertEqual(donation2.requestedsolicitemail, 'OPTOUT')
+
+        with self.settings(
+            TRACKER_PAYPAL_SCRUB_IPN_PII=False, TRACKER_COLLECT_DONOR_EMAILS=False
+        ):
+            response3 = self.post_new(data=base_payload, model_name='donate')
+            confirm_resp3 = self.client.post(response3['confirm_url'])
+            self.assertEqual(confirm_resp3.context['form'].initial['no_shipping'], 0)

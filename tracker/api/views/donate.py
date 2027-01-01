@@ -3,6 +3,7 @@ import logging
 import secrets
 import time
 from collections import defaultdict
+from collections.abc import Mapping
 from decimal import Decimal
 from functools import reduce
 from itertools import pairwise
@@ -184,9 +185,23 @@ class NewDonationSerializer(EnsureSerializableMixin, Serializer):
         max_length=Donation._meta.get_field('requestedemail').max_length,
     )
 
+    def get_fields(self):
+        fields = super().get_fields()
+        if not settings.TRACKER_COLLECT_DONOR_EMAILS:
+            fields['email_optin'].required = False
+            fields['email_optin'].default = False
+            fields['requested_email'].required = False
+            fields['requested_email'].default = ''
+        return fields
+
     def to_internal_value(self, data):
-        if isinstance(data.get('amount'), float):
-            data['amount'] = _trim(data['amount'])
+        if isinstance(data, Mapping):
+            if not settings.TRACKER_COLLECT_DONOR_EMAILS:
+                data = data.copy()
+                data['email_optin'] = False
+                data['requested_email'] = ''
+            if isinstance(data.get('amount'), float):
+                data['amount'] = _trim(data['amount'])
         return super().to_internal_value(data)
 
     def validate(self, attrs):
@@ -332,8 +347,16 @@ class DonateViewSet(GenericViewSet):
                 amount=_trim(data['amount']),
                 comment=data['comment'],
                 requestedalias=data['requested_alias'],
-                requestedemail=data['requested_email'],
-                requestedsolicitemail='OPTIN' if data['email_optin'] else 'OPTOUT',
+                requestedemail=(
+                    data.get('requested_email', '')
+                    if settings.TRACKER_COLLECT_DONOR_EMAILS
+                    else ''
+                ),
+                requestedsolicitemail=(
+                    ('OPTIN' if data.get('email_optin') else 'OPTOUT')
+                    if settings.TRACKER_COLLECT_DONOR_EMAILS
+                    else 'OPTOUT'
+                ),
                 requestedvisibility='ALIAS' if data['requested_alias'] else 'ANON',
             )
             # guard against accidental short-term replays (e.g. hitting the Back button)
@@ -413,7 +436,7 @@ class DonateViewSet(GenericViewSet):
                 ),
                 'custom': custom,
                 'currency_code': donation.event.paypalcurrency,
-                'no_shipping': 0,
+                'no_shipping': 1 if settings.TRACKER_PAYPAL_SCRUB_IPN_PII else 0,
             }
             form = PayPalPaymentsForm(button_type='donate', initial=paypal_dict)
 

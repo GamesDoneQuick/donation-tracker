@@ -78,6 +78,14 @@ class TrackerSettings(object):
         return getattr(settings, 'TRACKER_PAYPAL_MAXIMUM_AMOUNT', 60000)
 
     @property
+    def TRACKER_PAYPAL_SCRUB_IPN_PII(self):
+        return getattr(settings, 'TRACKER_PAYPAL_SCRUB_IPN_PII', False)
+
+    @property
+    def TRACKER_COLLECT_DONOR_EMAILS(self):
+        return getattr(settings, 'TRACKER_COLLECT_DONOR_EMAILS', True)
+
+    @property
     def TRACKER_REGISTRATION_FROM_EMAIL(self):
         return getattr(
             settings, 'TRACKER_REGISTRATION_FROM_EMAIL', settings.DEFAULT_FROM_EMAIL
@@ -203,6 +211,25 @@ def tracker_settings_checks(app_configs, **kwargs):
             Error(
                 'TRACKER_PAYPAL_MAXIMUM_AMOUNT should be an integer', id='tracker.E112'
             )
+        )
+    if not isinstance(TrackerSettings().TRACKER_PAYPAL_SCRUB_IPN_PII, bool):
+        messages.append(
+            Error('TRACKER_PAYPAL_SCRUB_IPN_PII should be a bool', id='tracker.E119')
+        )
+    elif TrackerSettings().TRACKER_PAYPAL_SCRUB_IPN_PII:
+        messages.append(
+            Warning(
+                'TRACKER_PAYPAL_SCRUB_IPN_PII is enabled. Incoming PayPal IPN payer and address/state fields '
+                'will be irreversibly scrubbed before database storage, no_shipping=1 will be sent to PayPal, '
+                'and repeat donations will not be linked to the same Donor. Do not enable this if your '
+                'organization has geographic/state donation reporting obligations or runs prizes. If this is '
+                'intentional, you may safely silence this warning. See the SILENCED_SYSTEM_CHECKS setting.',
+                id='tracker.W119',
+            )
+        )
+    if not isinstance(TrackerSettings().TRACKER_COLLECT_DONOR_EMAILS, bool):
+        messages.append(
+            Error('TRACKER_COLLECT_DONOR_EMAILS should be a bool', id='tracker.E120')
         )
     if not isinstance(TrackerSettings().TRACKER_REGISTRATION_FROM_EMAIL, str):
         messages.append(

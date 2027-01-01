@@ -39,7 +39,12 @@ function sortBid(a: DonationFormEntry['bids'][0], b: DonationFormEntry['bids'][0
 
 export type DonationFormEntry = Omit<DonationPost, 'amount' | 'event'> & { amount?: number };
 
-export default function validateDonation(event: Event, donation: DonationFormEntry, maximum: number): APIError | null {
+export default function validateDonation(
+  event: Event,
+  donation: DonationFormEntry,
+  maximum: number,
+  collectDonorEmails = true,
+): APIError | null {
   const sumOfBids = donation.bids.map(b => b.amount).reduce(sum, 0);
   const errors: Record<string, string> = {};
 
@@ -69,7 +74,7 @@ export default function validateDonation(event: Event, donation: DonationFormEnt
     errors['bids'] = DonationErrors.BID_SUM_EXCEEDS_TOTAL;
   }
 
-  if (donation.requested_email !== '' && !validator.isEmail(donation.requested_email)) {
+  if (collectDonorEmails && donation.requested_email !== '' && !validator.isEmail(donation.requested_email)) {
     errors['email'] = DonationErrors.INVALID_EMAIL;
   }
 

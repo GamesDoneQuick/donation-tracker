@@ -188,5 +188,10 @@ describe('validateDonation', () => {
         }),
       );
     });
+
+    it('skips email validation when donor email collection is disabled', () => {
+      const validation = validateDonation(event, defaultPost({ requested_email: 'notavalidemail' }), 60000, false);
+      expect(validation).toBeNull();
+    });
   });
 });
