@@ -154,9 +154,16 @@ describe('ScheduleEditor', () => {
   });
 
   it('shows an error if interviews fail to load', async () => {
-    interviewCode = 500;
+    interviewCode = 404;
     await renderComponent();
     expect(subject.getByTestId('api-errors')).toBeTruthy();
+  });
+
+  it('handles it gracefully if interviews fail to load due to event being a draft', async () => {
+    events.results[0].draft = true;
+    interviewCode = 404;
+    await renderComponent();
+    expect(subject.queryByTestId('api-errors')).toBeNull();
   });
 
   it('shows an error if ads fail to load', async () => {
@@ -254,6 +261,19 @@ describe('ScheduleEditor', () => {
       expect(trackerApi.util.selectCachedArgsForQuery(store.getState(), 'prizes')).toContain({
         urlParams: { eventId },
       });
+    });
+
+    it('shows an error if prizes fail to load', async () => {
+      prizeCode = 404;
+      await renderComponent();
+      expect(subject.getByTestId('api-errors')).toBeTruthy();
+    });
+
+    it('handles it gracefully if prizes fail to load due to event being a draft', async () => {
+      events.results[0].draft = true;
+      prizeCode = 404;
+      await renderComponent();
+      expect(subject.queryByTestId('api-errors')).toBeNull();
     });
 
     it('displays prize counts', async () => {

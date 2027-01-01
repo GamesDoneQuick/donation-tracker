@@ -155,6 +155,18 @@ export default function ScheduleEditor() {
     }
   }, [canViewAds, refetchAds, refetchInterviews]);
 
+  // if the event is a draft, interviews and prize loading may have failed with a 404, bit of a jank way of handling it but easier to test
+
+  const actualInterviewsError = React.useMemo(() => {
+    return interviewsError && 'status' in interviewsError && interviewsError.status === 403 && event?.draft
+      ? null
+      : interviewsError;
+  }, [interviewsError, event]);
+
+  const actualPrizesError = React.useMemo(() => {
+    return prizesError && 'status' in prizesError && prizesError.status === 403 && event?.draft ? null : prizesError;
+  }, [prizesError, event]);
+
   return (
     <div
       style={{
@@ -178,7 +190,7 @@ export default function ScheduleEditor() {
           Show Interviews
         </label>
       </div>
-      <APIErrorList errors={[runsError, eventError, interviewsError, adsError, prizesError]}>
+      <APIErrorList errors={[runsError, eventError, actualInterviewsError, adsError, actualPrizesError]}>
         <Spinner spinning={isFetching} showPartial={(event && runs) != null}>
           <div style={{ overflow: 'scroll' }}>
             <table className="table table-striped table-condensed small">

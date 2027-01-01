@@ -97,7 +97,9 @@ const InternalList = React.memo(function InternalList({
   reset,
   textClass = 'text-danger',
   listClass = styles.errorlist,
-}: Omit<ErrorListProps, 'errors'> & { errors: Array<APIError | SerializedError> }) {
+}: Omit<ErrorListProps, 'errors'> & {
+  errors: Array<APIError | SerializedError>;
+}) {
   return errors.length ? (
     <span data-testid="api-errors">
       {reset != null && (
